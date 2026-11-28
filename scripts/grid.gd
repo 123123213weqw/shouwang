@@ -117,9 +117,3 @@ func has_available_tile():
 	for tile in tiles.values():
 		if tile.is_available: return true
 	return false
-
-## 有没有碎掉后正在恢复的脆格（有的话等一等就还能走）
-func has_broken_tile():
-	for tile in tiles.values():
-		if tile.is_broken(): return true
-	return false

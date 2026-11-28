@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="LevelResource" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_resource.gd" id="1_lr"]
+[ext_resource type="Script" path="res://scripts/twists/level_twist.gd" id="2_tw"]
+[ext_resource type="Script" path="res://scripts/twists/twist_shadow.gd" id="3_t"]
+
+[sub_resource type="Resource" id="Twist0"]
+script = ExtResource("3_t")
+pace = 4.3
+delay = 10.0
+
+[resource]
+script = ExtResource("1_lr")
+level_name = "对岸"
+chapter = 4
+map = Array[String](["S....     .....", ".....ccc.....", ".....     ...P"])
+base_color = Color(0.24, 0.32, 0.6, 1)
+fish_before_end_portal = 12
+starting_credits = 6
+twists = Array[ExtResource("2_tw")]([SubResource("Twist0")])

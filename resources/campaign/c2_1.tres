@@ -6,7 +6,12 @@
 script = ExtResource("1_lr")
 level_name = "断桥"
 chapter = 2
-map = Array[String](["S....ccccc....P", ".....ccccc....."])
+map = Array[String](["SooobbU    oP", " oo"])
 base_color = Color(0.70, 0.45, 0.16, 1)
-fish_before_end_portal = 10
+fish_before_end_portal = 0
 starting_credits = 6
+puzzle = true
+max_moves_left = 2
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 0), Vector2i(4, 0), Vector2i(5, 0), Vector2i(6, 0), Vector2i(11, 0), Vector2i(12, 0)])
+wind = Vector2i(0, 1)

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="LevelResource" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_resource.gd" id="1_lr"]
+[ext_resource type="Script" path="res://scripts/twists/level_twist.gd" id="2_tw"]
+[ext_resource type="Script" path="res://scripts/twists/twist_drum.gd" id="3_t"]
+[ext_resource type="Script" path="res://scripts/twists/twist_shadow.gd" id="4_t"]
+
+[sub_resource type="Resource" id="Twist0"]
+script = ExtResource("3_t")
+seconds = 78.0
+
+[sub_resource type="Resource" id="Twist1"]
+script = ExtResource("4_t")
+pace = 3.8
+delay = 14.0
+
+[resource]
+script = ExtResource("1_lr")
+level_name = "九曲"
+chapter = 4
+map = Array[String](["S........", "xxxxxxxx.", ".........", ".xxxxxxxx", ".........", "xxxxxxxx.", ".........", ".xxxxxxxx", "........P"])
+base_color = Color(0.24, 0.32, 0.6, 1)
+fish_before_end_portal = 14
+starting_credits = 6
+forced_start = true
+twists = Array[ExtResource("2_tw")]([SubResource("Twist0"), SubResource("Twist1")])

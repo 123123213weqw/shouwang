@@ -4,7 +4,9 @@ extends SceneTree
 ##
 ## 对每一格（巡夜某一关或长夜某一更 × 某一档 gap）摆 plays 局，每一局都让"随手玩"的贪心机器人（BoardSim，成绩是下限）
 ## 打一遍，统计：摆不出来的比例和主因、过关率、一步没错就过的比例、平均踩空次数、平均岔路数。
-##   巡夜 12 关：gap 取 0.0 到 0.9 共 10 档，detour / items / gates 用 campaign_opt 现在的值；棋盘和灯数就是 resources/campaign 里那份
+##   巡夜各关（按目录读 resources/campaign/，现在是 18 关）：gap 取 0.0 到 0.9 共 10 档，detour / items / gates 用 campaign_opt 现在的值；
+##            棋盘和灯数就是 resources/campaign 里那份。第四章带岔路、带规矩（更鼓、追影）的关这儿只按普通的摆法扫，不管它的岔路和规矩；
+##            要按规矩把关用 tools/twist_probe.gd
 ##   长夜：n 取 0、3、6、10、15、20、25、30，gap 同样 10 档，其余用 endless_opt 现在的值；每局用 BoardGen.generate 现生成一张棋盘
 ## 种子是固定的（见 make_play），同一份代码跑出来结果一样；同一关（更）的第 i 局在 10 档 gap 下用同一个种子，档与档之间好对比。
 ##
@@ -28,11 +30,6 @@ extends SceneTree
 ##                    第一轮的编号是"关的编号#动了哪个数改成多少"（D 绕路、L 灯数、I 道具、G 带沟的道具），完整的表在对应的运行日志里
 ## 退出码恒为 0，跑没跑完看日志最后一行的 TUNE DONE。
 
-const CAMPAIGN := [
-	"c1_1", "c1_2", "c1_3", "c1_4",
-	"c2_1", "c2_2", "c2_3", "c2_4",
-	"c3_1", "c3_2", "c3_3", "c3_4",
-]
 const ENDLESS_NS := [0, 3, 6, 10, 15, 20, 25, 30]
 const GAPS := [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 const VARIANT_GAPS := [0.0, 0.5, 0.9]
@@ -182,18 +179,23 @@ func read_args() -> Dictionary:
 	return out
 
 
-## 巡夜 12 关和长夜 8 更各是一个任务。kind 是 campaign 或 endless，level 是关（更）的序号（都从 0 数起），
+## 巡夜各关和长夜 8 更各是一个任务。kind 是 campaign 或 endless，level 是关（更）的序号（都从 0 数起），
 ## lamps 是关卡设的灯数，override 是在这个基础上要改掉的几个摆法参数（主表里是空的）
 func all_base_jobs() -> Array:
 	var out: Array = []
-	for li in CAMPAIGN.size():
-		var res := load("res://resources/campaign/%s.tres" % CAMPAIGN[li]) as LevelResource
+	var levels: Array = LevelResource.load_campaign()
+	if levels.is_empty(): print("resources/campaign/ 里一个关卡都没读到")
+	for li in levels.size():
+		var res: LevelResource = levels[li]
 		if res == null or res.map.is_empty():
-			print("读不到关卡 %s，跳过" % CAMPAIGN[li])
+			print("读不到第 %d 关，跳过" % (li + 1))
 			continue
+		# 谜题关（灯和道具画在字符画上的）不生成，没什么可扫的
+		if res.puzzle: continue
+		var ruled := not res.twists.is_empty() or not res.lanes.is_empty()
 		out.append({"id": "c%d" % (li + 1), "kind": "campaign", "level": li, "lamps": res.fish_before_end_portal,
-			"board": BoardGen.parse_map(res.map), "name": "第 %d 关 %s" % [li + 1, res.level_name],
-			"note": "", "override": {}})
+			"board": BoardGen.parse_map(res.map), "name": "第 %d 关 %s" % [li + 1, res.level_name], "chapter": res.chapter,
+			"note": "这一关带着规矩或者岔路，这儿不按它们摆" if ruled else "", "override": {}})
 	for n in ENDLESS_NS:
 		out.append({"id": "e%d" % (n + 1), "kind": "endless", "level": n, "lamps": BoardGen.params(n).fish,
 			"board": {}, "name": "长夜 n=%d（第 %d 更）" % [n, n + 1], "note": "", "override": {}})
@@ -338,7 +340,7 @@ func print_header(job: Dictionary, brief: bool) -> void:
 		for k in job.board.cells:
 			if job.board.cells[k] != BoardGen.BLOCKED: walkable += 1
 		print("\n==== %s%s（%s，能走 %d 格）：设 %d 盏，道具 %d 件（带沟 %d），绕路 %.2f；现在的曲线 gap %.2f%s ====" % [
-			id_tag(job), job.name, CAMPAIGN[int(job.level)], walkable, job.lamps, int(opt.items), int(opt.gates), float(opt.detour), float(opt.gap), note_of(job)])
+			id_tag(job), job.name, "第 %d 章" % int(job.get("chapter", 0)), walkable, job.lamps, int(opt.items), int(opt.gates), float(opt.detour), float(opt.gap), note_of(job)])
 		if not brief: print(BoardGen.deal_ascii(job.board, {}))
 	else:
 		var n: int = job.level
@@ -487,7 +489,6 @@ func jump_stats(board: Dictionary, d: Dictionary) -> Dictionary:
 		match int(kinds[i]):
 			BoardGen.Thing.LAMP, BoardGen.Thing.BIG: combo += 1.0
 			BoardGen.Thing.LOTUS: combo = minf(combo + BoardGen.LOTUS_COMBO, float(rp.cap))
-			BoardGen.Thing.SHOE: shoe += BoardGen.SHOE_REACH
 		prev = t
 	return {"steps": steps, "tight": tight, "blocked": blocked}
 

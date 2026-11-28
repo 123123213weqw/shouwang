@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="LevelResource" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_resource.gd" id="1_lr"]
+[ext_resource type="Script" path="res://scripts/twists/level_twist.gd" id="2_tw"]
+[ext_resource type="Script" path="res://scripts/twists/twist_drum.gd" id="3_t"]
+
+[sub_resource type="Resource" id="Twist0"]
+script = ExtResource("3_t")
+seconds = 60.0
+
+[resource]
+script = ExtResource("1_lr")
+level_name = "歧渡"
+chapter = 4
+map = Array[String]([".c.c.c.c.c", "cccccccccc", "S.xxxxxx.P", "..........", "....c....c"])
+base_color = Color(0.24, 0.32, 0.6, 1)
+fish_before_end_portal = 10
+starting_credits = 6
+lanes = Array[Vector2i]([Vector2i(0, 1), Vector2i(3, 4)])
+twists = Array[ExtResource("2_tw")]([SubResource("Twist0")])

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=守望 · 第四章（试玩）
+Comment=直接从第 13 关打起：岛链、岔路、更鼓、追影
+Exec=@HOME@/apps/shouwang/launch.sh 13
+Icon=@HOME@/apps/shouwang/icon.png
+Terminal=false
+Categories=Game;
+StartupNotify=false

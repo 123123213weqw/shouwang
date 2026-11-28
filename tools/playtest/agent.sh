@@ -10,10 +10,19 @@
 #   rates [局数=200] [每步想几秒=1.0] [档的id，逗号隔开] ['set=名字=值 …']   难度四档的过关率：机器人（随手玩的打法）每一档打多少局、
 #                             每关过了多少（tools/tier_rates.gd）。最后的参数临时改 .tres 里的数再量，例如 'set=moves_cap_add=0 set=moves_bonus=2'
 #   check                   只检查脚本解析不解析得过，报出哪一行有错（比导入快；写代码的时侯先过这一道）
+#   twists [局数=40] [从第几关=13] [档，逗号隔开]   给换了样子、带着规矩的关卡把关（tools/twist_probe.gd）：每一关摆不摆得出、照路线走能不能过、
+#                             随手玩能过多少，并且按"每步想 2/4/6/8 秒"各量一遍（更鼓、追影只对想得慢的人起作用）
 #   import                  在 V100 上导入两遍，打印报错（不是 0 就是有问题）
 #   boards                  棋盘的自动测试（不开窗口，直接跑脚本）
-#   flow [campaign|endless] [前缀]     过关流程：真实地走完第一关（和最后一关），中间的关卡确认都能载入
-#   aspect [分辨率] [前缀]   主线 12 关各载入一遍，量棋盘是不是整个在画面里（默认 1152x720，掌机的比例）
+#   puzzles [从第几关=3] [到第几关=18] ['only=5,6 depth=3 …']
+#   recordpuzzle [关=8] [动脑那段几秒=34] [每秒几张=20]   录一段"不动脑卡住 → 动脑过关"的素材（两段帧，取回到 builds/variety/puzzle_frames/），
+#                             再用 tools/playtest/assemble_puzzle.sh 拼视频、加字幕
+#   vbots [每种几局=10]            对战的平衡数：五种玩法各让两个机器人打几局，数主角赢了几局（README「对战」里的数就是这儿量的；不在 all 里）
+#   pbots [从第几关=3] [到第几关=8]   谜题关在真游戏里：三台不动脑的机器人逐关都输、照解法走的逐关都过（tools/playtest/puzzle_bots_v100.sh）
+#                           谜题关的把关（tools/puzzle_solver.gd，不开窗口）：字符画上画了灯和道具的关，四档各量一遍——
+#                             解得出、最省几步、每把钥匙都必须、三台不动脑的对手输不输、活路有多窄、贴的解法走得通
+#   flow [campaign|endless] [前缀]     过关流程：真实地走完第一关和最后一关（一共几关问游戏），中间的关卡确认都能载入
+#   aspect [分辨率] [前缀]   主线各关各载入一遍，量棋盘是不是整个在画面里（默认 1152x720，掌机的比例）
 #   mechanics [前缀]         长夜模式的格子机制：补给格加步数、脆格碎掉后长回来、结算面板和本机成绩
 #   auto [campaign|endless] [1|2] [最多打到第几关] [前缀]
 #                             机器人真机玩一局。1 = 照着摆好的路线走（必须一步不错、关关都过）；2 = 贪心打法（随手玩的玩家的下限）
@@ -34,7 +43,11 @@
 #   pull <前缀>             把 V100 上这个标签的截图取回来（文件名以 <前缀>_ 开头的）
 #   stop                    只停掉这个标签在 V100 上的游戏
 #   clean                   停掉并删掉 V100 上这个标签的目录（做完以后一定要执行，base 不用删）
-#   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1，哪一步没过就停在那一步
+#   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1 → 四档的规矩自检 →
+#                             四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 →
+#                             关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 关卡把关 → 谜题把关 →
+#                             不动脑必输（真游戏） → 试玩入口，
+#                             哪一步没过就停在那一步
 # 截图取回到 $SW_OUT（默认 builds/shots/<标签>/）。开了游戏的命令哪一步没过，退出码就不是 0。
 # 换一台服务器跑（比如和别的任务错开）：SW_HOST 设成 ~/.ssh/config 里的别名就行，别的不用动。默认是 WZU_V100。
 #   SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all
@@ -47,8 +60,11 @@
 # 让机器人按真人每走一步想多久来走（默认 0.4 秒；夜巡是真的计时，机器人想都不想就量不出蜡烛的影响）：SW_AUTO_PACE=5 tools/playtest/agent.sh a7 auto campaign 2
 # 机器人每一步都打进日志（查它为什么跳不到的时侯用）：SW_AUTO_TRACE=1 tools/playtest/agent.sh a7 auto campaign 1
 # 游戏里背景的三种布局（1 长河、2 远岸、3 月下；平时是月下）：SW_STAGE=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_stage.txt 远岸
-## 让机器人换关后只等 0.2 秒（平时 1.5 秒），试它在灯还没摆完的时侯会不会乱动：SW_AUTO_EAGER=1 tools/playtest/agent.sh a7 auto campaign 1
-## 换关的过渡换成别的（平时固定是墨迹晕开 ink；random 是随机；tiles 是原来的石砖墙；别的见 scripts/uis/transitions/）：SW_TRANSITION=lanterns tools/playtest/agent.sh a7 drive tools/playtest/steps_transition.txt trans_lanterns
+#   practice                试玩入口的检查：SW_START_LEVEL=13 直接从第 13 关打起、不记成绩（tools/playtest/steps_practice.txt）
+#   stage <布局 1|2|3> [秒数=18] [每秒几张=20]   录一段游戏里的背景：进游戏、在棋盘上跳几下（河灯在漂、落地荡开的那圈），
+#                             帧取回到 builds/stage/<布局>/，再拼视频：tools/playtest/assemble_stage.sh <布局>
+# 让机器人换关后只等 0.2 秒（平时 1.5 秒），试它在灯还没摆完的时侯会不会乱动：SW_AUTO_EAGER=1 tools/playtest/agent.sh a7 auto campaign 1
+# 换关的过渡换成别的（平时固定是墨迹晕开 ink；random 是随机；tiles 是原来的石砖墙；别的见 scripts/uis/transitions/）：SW_TRANSITION=lanterns tools/playtest/agent.sh a7 drive tools/playtest/steps_transition.txt trans_lanterns
 # 渲染方式默认是游戏真正用的 Forward+（跑在服务器自带的显卡上，一个实例占 264 MB 显存）；SW_RENDERER=gl 是软件 OpenGL，不碰显卡
 TAG="$1"; CMD="$2"
 case "$TAG" in
@@ -92,21 +108,34 @@ fi
 export SW_RULESET="${SW_RULESET:-}"          # 临时指定难度（简单 easy / 中等 normal / 困难 hard / 非常困难 extreme），不写存档
 export SW_AUTO_PACE="${SW_AUTO_PACE:-}"      # 自动试玩的机器人每走一步等多久（秒），平时 0.4
 export SW_STAGE="${SW_STAGE:-}"              # 游戏里背景的布局：1 长河、2 远岸、3 月下；不写是平时用的「月下」，给 0 是原来那块网纹的水
+export SW_START_LEVEL="${SW_START_LEVEL:-}"  # 试玩：直接从第几关打起（SW_START_LEVEL=13）。这种局不记成绩、不解锁角色
 export SW_TRANSITION="${SW_TRANSITION:-}"    # 换关过渡的样式：不写是平时用的墨迹晕开（ink）；random 是随机（河灯、石阶、水车、墨迹里每次抽一种）；
                                              # tiles 是原来的石砖墙；别的见 scripts/uis/transitions/。不写存档
 pull() {
 	mkdir -p "$OUT"
 	rsync -a -e "$SSH" --include "${1}_*" --exclude '*' "$HOST:$REMOTE/shots/" "$OUT/" && echo "截图已取回到 ${OUT}（文件名以 ${1}_ 开头）"
 }
-ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION"
+ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION SW_START_LEVEL=$SW_START_LEVEL"
 BIN="$REMOTE/shouwang.x86_64"
+# 服务器上跑测试的脚本（tools/playtest/*_v100.sh、rc.sh）。以前只在 setup 的时侯传一回，本地改了要再跑一遍 setup 才生效，
+# 忘了的话跑的还是旧的（2026-11-27 改过关流程的脚本就这样跑过一回旧的）。所以现在每回要用之前都先传一遍
+BIN_SCRIPTS="rc launch_v100 stop_v100 drive_v100 snap_levels_v100 flowtest_v100 aspect_v100 mechanics_v100 autoplay_v100 record_versus_v100 record_transition_v100 versus_bots_v100 puzzle_bots_v100 record_puzzle_v100 record_opening_v100 record_lobby_v100 record_stage_v100"
+push_bin() {
+	files=(); for name in $BIN_SCRIPTS; do files+=("$ROOT/tools/playtest/$name.sh"); done
+	scp -q -o ConnectTimeout=30 -o BatchMode=yes "${files[@]}" "$HOST:$REMOTE/bin/" || { echo "传不了 tools/playtest/ 里的测试脚本到 $REMOTE/bin/"; exit 1; }
+}
 EXCLUDE="--exclude .git --exclude .godot --exclude builds --exclude .DS_Store --exclude *.tmp --exclude __pycache__ --exclude tools/playtest"
 # 原作的两首曲子和音效很大，建环境的时侯从 base 复制过来，平时同步不传；开场动画的声音是我们自己的、很小，照常同步
 [ "$TAG" != base ] && EXCLUDE="$EXCLUDE --include assets/audio/opening --include 'assets/audio/opening/***' --exclude 'assets/audio/*'"
 case "$CMD" in
+	# 用得到服务器上那几个脚本的命令，先把脚本传上去
+	setup|sync|check|boards|rates|twists|export|fetch|pull|clean|all) ;;
+	*) push_bin ;;
+esac
+case "$CMD" in
 	setup)
 		$SSH "$HOST" "mkdir -p $REMOTE/project $REMOTE/bin $REMOTE/shots; if [ '$TAG' != base ] && [ ! -e $REMOTE/project/project.godot ] && [ -d $ROOTS/base/project ]; then cp -a $ROOTS/base/project/. $REMOTE/project/; fi" \
-			&& scp -q -o ConnectTimeout=30 -o BatchMode=yes "$ROOT"/tools/playtest/{rc,launch_v100,stop_v100,drive_v100,snap_levels_v100,flowtest_v100,aspect_v100,mechanics_v100,autoplay_v100,record_opening_v100,record_lobby_v100,record_stage_v100,record_versus_v100,record_transition_v100,check_scripts}.sh "$HOST:$REMOTE/bin/" \
+			&& scp -q -o ConnectTimeout=30 -o BatchMode=yes "$ROOT"/tools/playtest/{rc,launch_v100,stop_v100,drive_v100,snap_levels_v100,flowtest_v100,aspect_v100,mechanics_v100,autoplay_v100,record_opening_v100,record_lobby_v100,record_stage_v100,record_versus_v100,record_transition_v100,versus_bots_v100,puzzle_bots_v100,record_puzzle_v100,check_scripts}.sh "$HOST:$REMOTE/bin/" \
 			&& echo "V100 上的环境已建好：${REMOTE}（端口 ${SW_DEBUG_PORT}，渲染线程 ${SW_THREADS}）" ;;
 	sync)
 		[ "${SW_FULL:-}" = 1 ] && EXCLUDE="--exclude .git --exclude .godot --exclude builds --exclude .DS_Store --exclude *.tmp --exclude __pycache__ --exclude tools/playtest"   # 整份传（连音频），当底版
@@ -196,6 +225,25 @@ REMOTE_SH
 		code=${PIPESTATUS[0]}
 		pull "$PREFIX"
 		exit $code ;;
+	recordpuzzle)
+		LV="${3:-8}"; SECS="${4:-34}"; FPS="${5:-20}"
+		$SSH "$HOST" "$ENVS SW_AUTO_PACE=${SW_AUTO_PACE:-2.0} bash $REMOTE/bin/record_puzzle_v100.sh $REMOTE/project $LV $SECS $FPS" | cut -c1-300
+		code=${PIPESTATUS[0]}
+		rm -rf "$ROOT/builds/variety/puzzle_frames"
+		[ "$code" = 0 ] && { mkdir -p "$ROOT/builds/variety/puzzle_frames" && rsync -a -e "$SSH" "$HOST:/tmp/sw_rec/" "$ROOT/builds/variety/puzzle_frames/" && echo "帧已取回到 builds/variety/puzzle_frames/（$(ls "$ROOT/builds/variety/puzzle_frames" | wc -l | tr -d ' ') 张）；拼视频加字幕：tools/playtest/assemble_puzzle.sh"; }
+		exit $code ;;
+	vbots)
+		GAMES="${3:-10}"
+		$SSH "$HOST" "$ENVS bash $REMOTE/bin/versus_bots_v100.sh $REMOTE/project $GAMES" | cut -c1-400
+		code=${PIPESTATUS[0]}
+		pull vbots
+		exit $code ;;
+	pbots)
+		FROM="${3:-3}"; TO="${4:-8}"
+		$SSH "$HOST" "$ENVS bash $REMOTE/bin/puzzle_bots_v100.sh $REMOTE/project $FROM $TO" | cut -c1-400
+		code=${PIPESTATUS[0]}
+		pull pbots
+		exit $code ;;
 	aspect)
 		RES="${3:-1152x720}"; PREFIX="${4:-aspect}"
 		$SSH "$HOST" "SW_RES=$RES $ENVS bash $REMOTE/bin/aspect_v100.sh $REMOTE/project $PREFIX $RES" | cut -c1-400
@@ -260,6 +308,53 @@ REMOTE_SH
 		code=${PIPESTATUS[0]}
 		pull "$PREFIX"
 		exit $code ;;
+	practice)
+		SW_START_LEVEL=13 "$0" "$TAG" drive tools/playtest/steps_practice.txt practice || { echo "RESULT 试玩入口：没过"; exit 1; }
+		;;
+	twists)
+	# 给换了样子、带着规矩的关卡把关。参数在这儿拼成一串，放在远端的环境变量里带过去（ssh 不保留引号）
+	RUNS="${3:-40}"; FROM="${4:-13}"; TIERS="${5:-}"; EXTRA="${6:-}"
+	USER_ARGS="runs=$RUNS from=$FROM"
+	[ -n "$TIERS" ] && USER_ARGS="$USER_ARGS tiers=$TIERS"
+	[ -n "$EXTRA" ] && USER_ARGS="$USER_ARGS $EXTRA"
+	$SSH "$HOST" "SW_TWIST_ARGS='$USER_ARGS' bash -s '$REMOTE'" <<'REMOTE_SH' | cut -c1-240
+G=~/apps/godot/Godot_v4.7.2-stable_linux.x86_64
+R="$1"; cd "$R/project" || exit 1
+$G --headless --path . --script res://tools/twist_probe.gd -- $SW_TWIST_ARGS > "$1/twists.log" 2>&1
+code=$?
+errs=$(grep -a -c 'SCRIPT ERROR\|^ERROR:' "$1/twists.log")
+# 字符画（加了 ascii=1 才有）每一行都以"      | "开头，看总表的时侯滤掉；要看就到服务器上读 twists.log
+grep -a -v '^      | ' "$1/twists.log" | head -n 190
+[ "$errs" = 0 ] || { grep -a -A6 'SCRIPT ERROR\|^ERROR:' "$1/twists.log" | head -n 30; }
+if [ "$code" = 0 ] && [ "$errs" = 0 ] && grep -a -q 'RESULT failures=0' "$1/twists.log"; then
+	echo "RESULT 关卡把关：通过（完整日志在 $1/twists.log）"
+else
+	echo "RESULT 关卡把关：没过（退出码 $code，脚本报错 $errs 条，完整日志在 $1/twists.log）"
+	exit 1
+fi
+REMOTE_SH
+		exit ${PIPESTATUS[0]} ;;
+	puzzles)
+	# 谜题关的把关（tools/puzzle_solver.gd，不开窗口）。参数在这儿拼成一串，放在远端的环境变量里带过去（ssh 不保留引号）
+	FROM="${3:-3}"; TO="${4:-18}"; EXTRA="${5:-}"
+	USER_ARGS="from=$FROM to=$TO"
+	[ -n "$EXTRA" ] && USER_ARGS="$USER_ARGS $EXTRA"
+	$SSH "$HOST" "SW_PUZZLE_ARGS='$USER_ARGS' bash -s '$REMOTE'" <<'REMOTE_SH' | cut -c1-260
+G=~/apps/godot/Godot_v4.7.2-stable_linux.x86_64
+R="$1"; cd "$R/project" || exit 1
+$G --headless --path . --script res://tools/puzzle_solver.gd -- $SW_PUZZLE_ARGS > "$1/puzzles.log" 2>&1
+code=$?
+errs=$(grep -a -c 'SCRIPT ERROR\|^ERROR:' "$1/puzzles.log")
+grep -a -v 'RESULT failures' "$1/puzzles.log" | head -n 600
+[ "$errs" = 0 ] || { grep -a -A6 'SCRIPT ERROR\|^ERROR:' "$1/puzzles.log" | head -n 30; }
+if [ "$code" = 0 ] && [ "$errs" = 0 ] && grep -a -q 'RESULT failures=0' "$1/puzzles.log"; then
+	echo "RESULT 谜题把关：通过（完整日志在 $1/puzzles.log）"
+else
+	echo "RESULT 谜题把关：没过（退出码 $code，脚本报错 $errs 条，完整日志在 $1/puzzles.log）"
+	exit 1
+fi
+REMOTE_SH
+		exit ${PIPESTATUS[0]} ;;
 	export)
 		scp -q -o ConnectTimeout=30 -o BatchMode=yes "$ROOT/tools/playtest/export_linux_v100.sh" "$HOST:$REMOTE/bin/" || exit 1
 		$SSH "$HOST" "bash $REMOTE/bin/export_linux_v100.sh $REMOTE/project $BIN" | cut -c1-400 ;;
@@ -291,6 +386,11 @@ REMOTE_SH
 			echo "========== 规矩自检 $t =========="
 			SW_RULESET=$t "$0" "$TAG" drive tools/playtest/steps_rules.txt "rules_$t" || { echo "RESULT 完整回归：没过，停在「规矩自检 $t」"; exit 1; }
 		done
+		# 右上角那一行（更鼓、旗子、蜡烛）没压着别的，每一档各跑一遍：连击那一行在左上角，以前旗子、蜡烛压在它底下
+		for t in easy normal hard extreme; do
+			echo "========== 右上角那一行 $t =========="
+			SW_RULESET=$t "$0" "$TAG" drive tools/playtest/steps_hud.txt "hud_$t" || { echo "RESULT 完整回归：没过，停在「右上角那一行 $t」"; exit 1; }
+		done
 		# 玩到一半换难度：暂停菜单里的加减器、结算面板上的加减器
 		echo "========== 换难度 =========="
 		"$0" "$TAG" drive tools/playtest/steps_difficulty.txt difficulty || { echo "RESULT 完整回归：没过，停在「换难度」"; exit 1; }
@@ -310,10 +410,13 @@ REMOTE_SH
 			[ "$f" = versus_play ] && extra="SW_RULESET=extreme"
 			env SW_OPENING=off SW_BOOT_WAIT=2 ${extra:+"$extra"} "$0" "$TAG" drive "tools/playtest/steps_${f}.txt" "$f" || { echo "RESULT 完整回归：没过，停在「${name}」"; exit 1; }
 		done
-# 换关的过渡：scripts/uis/transitions/ 里有的每一种各量两趟——盖住、掀开的时侯卡没卡、长短对不对（涟漪开合不进随机，文件在，也量）
+	# 换关的过渡：scripts/uis/transitions/ 里有的每一种各量两趟——盖住、掀开的时侯卡没卡、长短对不对（涟漪开合不进随机，文件在，也量）
 		echo "========== 换关的过渡 =========="
 		for f in "$ROOT"/scripts/uis/transitions/transition_*.gd; do
 			[ -e "$f" ] || continue
+			# 只量样式：目录里还有不是样式的文件（墨迹那一层用来排查的节点 transition_ink_layer.gd，继承的是贴图控件），
+			# 当成样式开起来会报类型不对
+			grep -q "^extends TransitionStyle" "$f" || continue
 			name="$(basename "$f" .gd)"; name="${name#transition_}"
 			echo "---------- 过渡 $name ----------"
 			SW_TRANSITION="$name" SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition.txt "trans_$name" || { echo "RESULT 完整回归：没过，停在「换关的过渡 $name」"; exit 1; }
@@ -323,6 +426,24 @@ REMOTE_SH
 		SW_TRANSITION=tiles SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition.txt trans_tiles || { echo "RESULT 完整回归：没过，停在「换关的过渡 tiles」"; exit 1; }
 		echo "---------- 过渡 随机（备选，SW_TRANSITION=random）----------"
 		SW_TRANSITION=random SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition_random.txt trans_random || { echo "RESULT 完整回归：没过，停在「换关的过渡 随机」"; exit 1; }
+		# 走不动了：步数用完、刚离开的脆格还在长，要出结算；脆格长回来以后又要能跳（掌机上卡住过）
+		echo "========== 走不动了 =========="
+		"$0" "$TAG" drive tools/playtest/steps_stuck.txt stuck || { echo "RESULT 完整回归：没过，停在「走不动了」"; exit 1; }
+		# 关卡的规矩（更鼓、追影）在游戏里的样子，顺带第四章六张图各载入一遍
+		echo "========== 关卡的规矩 =========="
+		"$0" "$TAG" drive tools/playtest/steps_twists.txt twists || { echo "RESULT 完整回归：没过，停在「关卡的规矩」"; exit 1; }
+		# 带规矩的关机器人把不把关：每关摆不摆得出、照路线走能不能过、随手玩能过多少（按每步想 2/4/6/8 秒）
+		echo "========== 关卡把关 =========="
+		"$0" "$TAG" twists 60 13 || { echo "RESULT 完整回归：没过，停在「关卡把关」"; exit 1; }
+		# 谜题关：解得出、钥匙必需、不动脑的过不了、活路宽度
+		echo "========== 谜题把关 =========="
+		"$0" "$TAG" puzzles || { echo "RESULT 完整回归：没过，停在「谜题把关」"; exit 1; }
+		# 谜题关在真游戏里：三台不动脑的机器人逐关都输，照解法走的逐关都过
+		echo "========== 不动脑必输（真游戏） =========="
+		"$0" "$TAG" pbots || { echo "RESULT 完整回归：没过，停在「不动脑必输」"; exit 1; }
+		# 试玩入口：直接从第 13 关打起，不记成绩
+		echo "========== 试玩入口 =========="
+		"$0" "$TAG" practice || { echo "RESULT 完整回归：没过，停在「试玩入口」"; exit 1; }
 		echo "RESULT 完整回归：通过" ;;
 	*) echo "不认识的命令: ${CMD}"; exit 1 ;;
 esac

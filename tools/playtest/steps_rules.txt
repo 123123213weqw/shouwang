@@ -3,7 +3,7 @@
 #   SW_RULESET=normal  tools/playtest/agent.sh a7 drive tools/playtest/steps_rules.txt rules_normal
 #   SW_RULESET=hard    tools/playtest/agent.sh a7 drive tools/playtest/steps_rules.txt rules_hard
 #   SW_RULESET=extreme tools/playtest/agent.sh a7 drive tools/playtest/steps_rules.txt rules_extreme
-# 每一档里查：左上角的旗子和蜡烛露没露面、朝着四个方向各能跳多远、手里的灯放得放不得、蜡烛烧完灯灭不灭、
+# 每一档里查：右上角的旗子和蜡烛露没露面、朝着四个方向各能跳多远、手里的灯放得放不得、蜡烛烧完灯灭不灭、
 # 结算面板上"再守这一关"在不在。哪一样和这一档该有的样子对不上，debug_rules_check 就报"没过"
 call pad_adapter.gd debug_unlock_all
 click_btn PlayButton
@@ -20,8 +20,8 @@ call pad_adapter.gd debug_rules_check play
 rects
 snap 01_level1
 
-# 第 5 关：棋盘大一点，道具有了
-call pad_adapter.gd debug_goto_level 5
+# 第 2 关（生成出来的关，道具有了）。谜题关（第 3 关起）不带手里的灯、风是自己定的，手里的灯和风向这两条要在生成的关上查
+call pad_adapter.gd debug_goto_level 2
 sleep 12
 click_btn TutorialCloseButton
 # 有夜巡的档把蜡续到还剩 29 秒、停住不烧（这一关从载入到这儿已经烧了十来秒）：拍"开着的样子"。没有夜巡的档这两步什么都不变
@@ -32,7 +32,7 @@ call pad_adapter.gd debug_reach
 call pad_adapter.gd debug_deal
 call pad_adapter.gd debug_rules_check play
 rects
-snap 02_level5
+snap 02_level2
 
 # 手里的灯：照玩家没指着格子时的办法放一盏（这一档手里没有灯就什么都不放）
 call pad_adapter.gd debug_place_auto

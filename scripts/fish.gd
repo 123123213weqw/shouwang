@@ -123,6 +123,8 @@ func move_to_grid_position(grid_position):
 	var current_pos = main.grid.world_to_grid_position(global_position)
 	var target_tile = main.grid.get_tile(grid_position)
 	
+	# 水车那一格也不挪：灯盖在过关口上，踩进去就乱了（比格子节点，不比坐标：坐标一套是整数、一套带半个）
+	if main.grid.get_tile(grid_position) == main.grid.get_tile(main.grid.world_to_grid_position(main.end_portal_instance.global_position)): return
 	if not target_tile or (not target_tile.is_empty() and target_tile != main.character.target_tile): return;
 	#global_position = main.grid.grid_to_world_position(grid_position)
 	get_tree().create_tween().tween_property(self, "global_position", main.grid.grid_to_world_position(grid_position), 0.2)

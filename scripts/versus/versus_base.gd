@@ -152,9 +152,12 @@ func common_tick() -> void:
 		foe.body_sprite.material_override.set("shader_parameter/color", foe_colour)
 	refresh_hud()
 
-## 用巡夜的某张棋盘当这一局的棋盘：地图、配色照搬，河灯的数量换成 lamps 盏
-func campaign_level(index: int, lamps: int) -> LevelResource:
-	var src: LevelResource = main.levels[clampi(index, 0, main.levels.size() - 1)]
+## 用对战自己的某张棋盘当这一局的棋盘（resources/versus/boards/board_<编号>.tres）：地图、配色照搬，河灯的数量换成 lamps 盏。
+## 以前是借巡夜的关卡；巡夜的关卡从第 3 关起改成画出来的谜题关、棋盘小了以后，对战另存一份原来的棋盘，两边互不影响
+func versus_board(index: int, lamps: int) -> LevelResource:
+	var path := "res://resources/versus/boards/board_%d.tres" % index
+	var src: LevelResource = load(path) as LevelResource
+	assert(src != null, "对战找不到棋盘：" + path)
 	var res := LevelResource.new()
 	res.level_name = src.level_name
 	res.map = src.map

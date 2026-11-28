@@ -14,6 +14,7 @@
 #   scene                    当前场景
 #   size                     画面尺寸和当前帧数
 #   texts                    屏幕上的文字
+#   to_title                 从关卡里回到标题页（点「返回」再点「主菜单」，赶上下游关的幕布就再试，五回没回去报没过）
 #   snap 名字                截图：<前缀>_<名字>.jpg（半分辨率）和 .png（全分辨率）
 #   burst 名字 [次数]         连拍（默认 10 张 = 着色器抖动的 10 个相位各一张全分辨率的图）：<前缀>_<名字>_P0.png … _P9.png
 #                             某个相位一直没渲染出来（机器太慢）的话最多等 45 秒，少几张会照实报出来
@@ -44,6 +45,11 @@ if grep -q "llvmpipe" "$LOG" && [ "${SW_RENDERER:-gl}" = nvidia ]; then
 fi
 rcc() { RC_WAIT="${RC_WAIT:-1}" RC_READ="${RC_READ:-5}" $RC "$@" 2>&1 | grep -v '^$'; }
 OUT="$RUN/shots/${P}_steps.out"       # 每一步的输出留一份，收尾时在它里面找"没过"
+# 按钮名换成它正中心的坐标（x y）；界面上没有这个按钮就是空的
+btn_xy() {
+	RC_READ=8 $RC ui | grep -F "<$1>" | head -n1 | sed -E 's/^BTN \[([0-9.-]+),([0-9.-]+) ([0-9]+)x([0-9]+)\].*/\1 \2 \3 \4/' | awk '{print int($1 + $3 / 2), int($2 + $4 / 2)}'
+}
+
 run_steps() {
 while IFS= read -r line || [ -n "$line" ]; do
 	line="$(printf '%s' "$line" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -58,8 +64,20 @@ while IFS= read -r line || [ -n "$line" ]; do
 		size) rcc size ;;
 		state) rcc "call pad_adapter.gd debug_state" | sed 's/OK called debug_state -> //' ;;
 		click_btn)
-			target=$(RC_READ=8 $RC ui | grep -F "<$1>" | head -n1 | sed -E 's/^BTN \[([0-9.-]+),([0-9.-]+) ([0-9]+)x([0-9]+)\].*/\1 \2 \3 \4/' | awk '{print int($1 + $3 / 2), int($2 + $4 / 2)}')
+			target=$(btn_xy "$1")
 			if [ -n "$target" ]; then RC_WAIT=0.3 $RC "click $target" >/dev/null; else echo "找不到按钮 $1"; fi ;;
+		to_title)
+			# 从关卡里回到标题页：点左上角的"返回"叫出暂停菜单，再点"主菜单"。结算面板开着的时候"返回"是藏着的，直接点面板上的"主菜单"。
+			# 换关换得快的玩法（轮战）里，点击赶上下游关的幕布就没反应：多试几回，五回还没回到标题页就报没过
+			ok=0
+			for try in 1 2 3 4 5; do
+				target=$(btn_xy HudReturnButton); [ -n "$target" ] && RC_WAIT=0.3 $RC "click $target" >/dev/null 2>&1
+				sleep 1
+				target=$(btn_xy MainMenu); [ -n "$target" ] && RC_WAIT=0.3 $RC "click $target" >/dev/null 2>&1
+				sleep 3
+				case "$(rcc scene)" in *title.tscn*) ok=1; break ;; esac
+			done
+			[ "$ok" = 1 ] || echo "RESULT 回标题页：没过，点了 $try 回「返回」「主菜单」还在关卡里" ;;
 		click) RC_WAIT=0.3 $RC "click $1 $2" >/dev/null ;;
 		move) RC_WAIT=0.3 RC_READ=2 $RC "move $1 $2" >/dev/null ;;
 		rects) RC_WAIT=0.5 RC_READ=6 $RC "call pad_adapter.gd debug_rects" | sed 's/^OK called debug_rects -> //' ;;
@@ -99,5 +117,7 @@ errs=$(grep -c 'SCRIPT ERROR' "$LOG"); others=$(grep -c '^ERROR' "$LOG")
 [ "$errs" = 0 ] && [ "$others" = 0 ] || { echo "[没过] 日志里有报错"; fail=1; }
 grep -a -q -E "RESULT [^：]*：没过|^\[没过\]" "$OUT" && { echo "[没过] 有一步的检查没过："; grep -a -E "RESULT [^：]*：没过|^\[没过\]" "$OUT" | sort | uniq -c | head -n 6; fail=1; }
 grep -a -q "^不认识的步骤" "$OUT" && { echo "[没过] 步骤文件里有不认识的步骤"; fail=1; }
+# 有一步没调成（函数名写错、参数不对）：游戏回的是 ERR 开头的一行。不查的话这一步等于没跑，整轮却报通过
+grep -a -q "^ERR " "$OUT" && { echo "[没过] 有一步没调成（函数不存在、参数不对）："; grep -a "^ERR " "$OUT" | sort | uniq -c | head -n 6; fail=1; }
 [ "$fail" = 0 ] && echo "RESULT 界面操作（$P）：通过" || echo "RESULT 界面操作（$P）：没过"
 exit $fail

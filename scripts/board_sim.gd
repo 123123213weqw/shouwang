@@ -8,13 +8,28 @@ class_name BoardSim extends RefCounted
 ## 难度四档的几条规矩它都照着算（和 main.gd 里的道理一样，数从 Ruleset 来）：
 ##   手里的灯   眼前的灯都够不着、走过去要踩好几个空格的时侯，放一盏接过去（见 _best_placement）
 ##   风向       顺风跳得远、逆风跳得近（can_reach）
-##   夜巡       每走一步算它想了 think 秒；蜡烛烧完最远的一盏灯灭掉，灯不够了就是没过（_tick）
+##   夜巡       每走一步算它想了 think 秒；蜡烛烧完最远的一盏灯灭掉，灯不够了就是没过（_tick_night）
 ##   步数带过关、水车开了走回去还要花步数、补给格、蒸笼，也都算
-## 不模拟脆格碎掉（当成普通格），也不模拟角色的主动技能（所以有技能的真人比它还能多撑一阵）。
+## 关卡自己带的规矩也照着算（scripts/twists/ 里每一条的 apply_sim 把数设进来）：
+##   更鼓       时间按 think 累加，时间到了还没进水车就是没过（_tick_drum）
+##   追影       影子按时间踩着主角的脚印追，追上主角就是没过（_tick_shadow）
+## 不模拟角色的主动技能（所以有技能的真人比它还能多撑一阵）。脆格：长回来的那种当成普通格（2.5 秒就长回来，
+## 不限时的话等一等就行）；谜题关里断了不长回的那种照算（crumble_stays_broken）。
+## 道具的效果和 main.handle_loot 逐条对齐，隔空取灯的顺序（钓竿取最远的两盏、捞网近的先挪、一样远近按格子排）也一样：
+## 谜题要在离线算得出、在游戏里回回一样。三台"不动脑"的对手（bot）见 next_move；tools/puzzle_solver.gd 在它上面搜解法。
 
 const HEART := 99                     # 蒸笼：步数没带满进关时棋盘上多出来的那一个，踩上去 +1 步（不超过上限）
+
+## "不动脑"的对手是哪一种打法（next_move）：
+##   0  最近灯就跳：够得着的灯里挑最近的，没有灯才顺手拿够得着的道具（最早的随手玩）
+##   1  最近的东西就拿：灯和道具一视同仁，哪个近拿哪个
+##   2  灯够不着了才去找道具：没有够得着的灯，就朝最近的道具走过去
+const BOT_NEAREST_LAMP := 0
+const BOT_NEAREST_THING := 1
+const BOT_ITEMS_WHEN_STUCK := 2
 const SPRING_GAIN := 2                # 补给格：踩上去加几步（和 Tile.spring_gain 一样）
 
+var bot := BOT_NEAREST_LAMP          # 哪一种打法（见上面的三台对手）
 var cells: Dictionary = {}            # Vector2i -> 格子类型（BoardGen.NORMAL / CRUMBLE / BLOCKED / SPRING）
 var things: Dictionary = {}           # Vector2i -> 路线上放的东西（BoardGen.Thing，蒸笼是 HEART）
 var pos: Vector2i
@@ -23,15 +38,20 @@ var portal: Vector2i
 var need: int = 0                     # 收够几盏灯水车才开
 var got: int = 0
 var combo: float = 0.0
-var shoe: float = 0.0
+var shoe: float = 0.0                # 每一跳加这么远。现在的道具都不加它了（草鞋以前加），留着和 BoardGen.reach_of 对上
 var dash: float = 0.0
 var shields: int = 0
+var keep_combo := false              # 草鞋（拿起以后这一关都是）：踩空不清连击，步数照样扣
 var moves: int = 5
 var max_moves := 5                    # 步数上限：蒸笼加步数不超过它，食盒、补给格可以多出两三步
 var rp: Dictionary = BoardGen.BASE_REACH
 var portal_free: bool = true          # 水车开了以后踩空格不扣步
 var spawns_lamps: bool = false        # 边收边刷的玩法：踩一下空格子才有新的灯刷出来（摆好的一局里不设）
 var springs_used: Dictionary = {}     # 用过的补给格（每格每关只能用一次）
+var crumble_stays_broken := false    # 这一关的脆格碎了不长回（谜题关）
+var broken: Dictionary = {}          # 碎了没长回来的脆格（crumble_stays_broken 为真的时侯才有）
+var opened: Dictionary = {}          # 铜钱让开的障碍（求解器认局面用）
+var _own_cells := false              # cells 是不是自己的一份。铜钱开墙要改它：大家共用的那张棋盘（board.cells）不能改
 
 # 规矩"手里的灯"：开局手里有几盏、放一盏花几步。0 是没有这条规矩
 var held := 0
@@ -56,6 +76,24 @@ var think := 0.0
 var night_out := 0                    # 灭了几盏
 var night_lost := false               # 是不是灯灭了才没过的
 
+# 关卡的规矩"更鼓"（限时，见 scripts/twists/twist_drum.gd）：drum 是这一关一共有多长时间（秒），0 是没有这条规矩。
+# 时间按 think 累加：走一步算它想了 think 秒。时间到了还没进水车就是没过
+var drum := 0.0
+var drum_left := 0.0
+var drum_lost := false
+
+# 关卡的规矩"追影"（见 scripts/twists/twist_shadow.gd）：开局等 shadow_delay 秒，然后每隔 shadow_pace 秒沿着 shadow_path
+#（主角走过的脚印，每落一回地多一格）追一格。它走到主角站着的那一格、或者主角跳到它那一格，就是没过。
+# shadow_pace 是 0 就没有这条规矩。shadow_at 是影子追到了第几个脚印（-1 是还没出发，在起点）
+var shadow_pace := 0.0
+var shadow_delay := 0.0
+var shadow_path: Array = []
+var shadow_at := -1
+var shadow_lost := false
+var _stood := Vector2i(-99, -99)      # 上一步想的那段时间里主角站在哪一格
+var now := -1.0                        # 现在是这一关的第几秒。离线模拟按"走了几步 × think"算；游戏里的机器人每一拍新建一个模拟，
+                                       # 时间得从真棋盘上拿（pad_adapter._live_sim 给），那就把它写在这儿（-1 是不给）
+
 var missteps: int = 0
 var steps: int = 0
 var max_combo: float = 0.0
@@ -75,10 +113,15 @@ static func from_deal(board: Dictionary, d: Dictionary, moves_left: int, reach: 
 	sim.max_moves = moves_left
 	sim.rp = reach
 	sim.portal_free = free_portal
+	sim._stood = board.start
 	var route: Array = d.route
 	var kinds: Array = d.kinds
 	for i in route.size():
 		sim.things[route[i]] = kinds[i]
+	# 谜题关：灯和道具是关卡自己画在字符画上的（BoardGen.authored_deal）
+	var drawn: Dictionary = d.get("things", {})
+	for t in drawn:
+		sim.things[t] = drawn[t]
 	return sim
 
 func reach() -> float:
@@ -92,7 +135,7 @@ func portal_open() -> bool:
 	return got >= need
 
 func landable(t: Vector2i) -> bool:
-	return cells.has(t) and cells[t] != BoardGen.BLOCKED
+	return cells.has(t) and cells[t] != BoardGen.BLOCKED and not broken.has(t)
 
 func lamp_at(t: Vector2i) -> bool:
 	return things.has(t) and BoardGen.LAMP_THINGS.has(things[t])
@@ -140,7 +183,11 @@ func enable_night(seconds: float, every: float, gain: float, think_sec: float) -
 func land(t: Vector2i) -> void:
 	steps += 1
 	back = pos
+	_stood = pos                 # 想这一步的时侯站的地方
 	pos = t
+	# 断了不长回的脆格：刚离开的那一块现在碎掉（游戏里也是落地那一刻碎）
+	if crumble_stays_broken and cells.get(back, -1) == BoardGen.CRUMBLE: broken[back] = true
+	if shadow_pace > 0.0: shadow_path.append(pos)      # 追影：多一个脚印
 	dash = 0.0
 	if t == portal and portal_open():
 		finished = true
@@ -156,7 +203,7 @@ func land(t: Vector2i) -> void:
 			shields -= 1
 		else:
 			moves = maxi(moves - 1, 0)
-			combo = 0.0
+			if not keep_combo: combo = 0.0      # 穿了草鞋连击保得住，步数照样扣
 			missteps += 1
 	_tick()
 	if finished: return
@@ -164,11 +211,18 @@ func land(t: Vector2i) -> void:
 		finished = true
 		won = false
 
+## 走一步、放一盏灯之后时间往前走了一截（think 秒）：夜巡的蜡烛、更鼓、追影各算各的。哪一条判了没过就停
+func _tick() -> void:
+	if night: _tick_night()
+	if finished: return
+	_tick_drum()
+	if finished: return
+	_tick_shadow()
+
 ## 夜巡的蜡烛烧掉一截：走这一步想了 think 秒，落地蜡长回 night_gain 秒（最长 night_seconds）。
 ## 烧完了：离主角最远的那盏灯灭掉，蜡重新长回 night_every 秒。
 ## 河灯是摆好的一局，水车要的盏数不因为灯灭了而少：剩下的灯（加上手里的）不够了，这一局就过不了了
-func _tick() -> void:
-	if not night: return
+func _tick_night() -> void:
 	night_left = minf(night_left + night_gain - think, night_seconds)
 	if night_left > 0.0: return
 	night_left = night_every
@@ -187,7 +241,45 @@ func _tick() -> void:
 		won = false
 		night_lost = true
 
-## 捡起 t 上的东西
+## 规矩"更鼓"：想这一步用了 think 秒，时间少了这么多。时间到了还没进水车就是没过
+##（进水车那一步不算时间：land 里先判过没过关，过关了就不走到这儿）
+func _tick_drum() -> void:
+	if drum <= 0.0 or think <= 0.0: return
+	drum_left -= think
+	if drum_left <= 0.0:
+		finished = true
+		won = false
+		drum_lost = true
+
+## 规矩"追影"：想这一步的 think 秒里影子往前追了几格，一格一格地看（道理和游戏里 main.gd 的 _tick_shadow 一样）。
+## 影子追到第 i 个脚印（从 0 数）是在第 shadow_delay + (i + 1) * shadow_pace 秒；-1 是还没出发，在起点。
+##   它追到主角上一步站着的那一格（主角还没起跳），就是被追上了
+##   主角这一步正好落在它那一格，也算
+## 脚印是主角自己走出来的：它只在主角身后，不会挡住主角还没去过的灯
+func _tick_shadow() -> void:
+	if shadow_pace <= 0.0 or think <= 0.0: return
+	if shadow_path.is_empty(): return
+	var now := float(steps) * think
+	var was := shadow_at
+	shadow_at = clampi(_shadow_index_at(now), was, shadow_path.size() - 1)
+	for i in range(was + 1, shadow_at + 1):
+		if shadow_path[i] == _stood and shadow_delay + float(i + 1) * shadow_pace < now:
+			_shadow_caught()
+			return
+	if shadow_at >= 0 and shadow_path[shadow_at] == pos:
+		_shadow_caught()
+
+func _shadow_caught() -> void:
+	finished = true
+	won = false
+	shadow_lost = true
+
+## 第 t 秒的时侯影子追到了第几个脚印
+func _shadow_index_at(t: float) -> int:
+	if t < shadow_delay + shadow_pace: return -1
+	return mini(int(floor((t - shadow_delay) / shadow_pace + 0.000001)) - 1, shadow_path.size() - 1)
+
+## 捡起 t 上的东西。每一样都照 main.handle_loot 来，数也对得上（数写在 BoardGen 的常量里）
 func _take(t: Vector2i) -> void:
 	var kind: int = things[t]
 	things.erase(t)
@@ -203,7 +295,7 @@ func _take(t: Vector2i) -> void:
 		BoardGen.Thing.LOTUS:
 			combo = minf(combo + BoardGen.LOTUS_COMBO, float(rp.cap))
 		BoardGen.Thing.SHOE:
-			shoe += BoardGen.SHOE_REACH
+			keep_combo = true
 		BoardGen.Thing.UMBRELLA:
 			dash = BoardGen.UMBRELLA_DASH
 		BoardGen.Thing.HAT:
@@ -213,24 +305,100 @@ func _take(t: Vector2i) -> void:
 		HEART:
 			moves = mini(moves + 1, max_moves)
 		BoardGen.Thing.WHEEL:
-			# 卷走身边两格内的灯
+			# 水车：卷走身边两格内的灯（木桩上的也算），一盏一盏都算收了
 			for u in things.keys():
-				if lamp_at(u) and BoardGen.dist(u, t) <= 2.01:
-					things.erase(u)
-					placed_cells.erase(u)
-					got += 1
-					combo = minf(combo + 1.0, float(rp.cap))
+				if lamp_at(u) and BoardGen.dist(u, t) <= BoardGen.WHEEL_RANGE + 0.01:
+					_collect_lamp(u)
+		BoardGen.Thing.CANE:
+			# 钓竿：收走离主角最远的两盏灯。一样远的按格子排（先上后下、先左后右），和游戏里一个样
+			for i in BoardGen.CANE_TAKE:
+				var far := _farthest_lamp()
+				if far.x < -90: break
+				_collect_lamp(far)
+		BoardGen.Thing.NET:
+			# 捞网：所有河灯朝主角挪一格，挪两回
+			for i in BoardGen.NET_PULLS:
+				_pull()
 		BoardGen.Thing.COIN:
-			# 身边刷出两件道具
-			var empty: Array = []
-			for c in cells:
-				if c != pos and c != portal and landable(c) and not things.has(c) and BoardGen.dist(c, t) <= 1.5:
-					empty.append(c)
-			for i in mini(2, empty.size()):
-				things[empty[i]] = BoardGen.PLAIN_THINGS[(steps + i) % BoardGen.PLAIN_THINGS.size()]
+			_open_walls(BoardGen.COIN_RANGE + 0.01)
 	if not BoardGen.LAMP_THINGS.has(kind):
 		items_taken += 1
 	max_combo = maxf(max_combo, combo)
+
+## 隔空收走 u 上的一盏灯（钓竿、水车）：水车要的盏数加一，灯数加一。自己放的灯不加连击
+func _collect_lamp(u: Vector2i) -> void:
+	if not things.has(u): return
+	things.erase(u)
+	got += 1
+	if placed_cells.has(u):
+		placed_cells.erase(u)
+	else:
+		combo = minf(combo + 1.0, float(rp.cap))
+
+## 离主角最远的那盏灯在哪一格（没有灯是 (-99, -99)）。一样远的按格子排（先上后下、先左后右），和 main._farther_first 一个样
+func _farthest_lamp() -> Vector2i:
+	var best := Vector2i(-99, -99)
+	var best_d := -1.0
+	for u in things:
+		if not lamp_at(u): continue
+		var d := BoardGen.dist(u, pos)
+		if d > best_d or (d == best_d and (u.y < best.y or (u.y == best.y and u.x < best.x))):
+			best = u
+			best_d = d
+	return best
+
+## 捞网的一回：所有河灯朝主角挪一格，离主角近的先挪（和 main.attract_fishes、fish.move_toward_grid_position 一个道理）。
+## 挪到主角那一格的灯马上算收了。近的先挪，后头的才跟得进它让出来的格子
+func _pull() -> void:
+	var order: Array = []
+	for u in things:
+		if lamp_at(u): order.append(u)
+	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := BoardGen.dist(a, pos)
+		var db := BoardGen.dist(b, pos)
+		if da != db: return da < db
+		return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for u in order:
+		if not things.has(u): continue
+		var to := _pull_step(u)
+		if to.x < -90: continue                      # 两个方向都挪不动
+		var kind: int = things[u]
+		var mine: bool = placed_cells.has(u)
+		things.erase(u)
+		placed_cells.erase(u)
+		if to == pos:
+			got += 1
+			if not mine: combo = minf(combo + 1.0, float(rp.cap))
+		else:
+			things[to] = kind
+			if mine: placed_cells[to] = true
+
+## u 上的灯朝主角挪一格会落到哪一格。规则照 fish.move_toward_grid_position：
+## 横竖两个方向里差得少先挪那一头（一样多先挪横的）；那一格得有格子、能落脚、上面没东西，要么就是主角站着的那一格。
+## 两个方向都不行返回 (-99, -99)
+func _pull_step(u: Vector2i) -> Vector2i:
+	var d := u - pos
+	var dir := Vector2i(signi(d.x), signi(d.y))
+	var order: Array[Vector2i] = [Vector2i(dir.x, 0), Vector2i(0, dir.y)]
+	if absi(d.x) > absi(d.y): order = [Vector2i(0, dir.y), Vector2i(dir.x, 0)]
+	for step in order:
+		if step == Vector2i.ZERO: continue
+		var t := u - step
+		if not cells.has(t): continue                                   # 水面，没有格子
+		if t != pos and (not landable(t) or things.has(t) or t == portal): continue
+		return t
+	return Vector2i(-99, -99)
+
+## 铜钱：买路。离主角 radius 格以内的空障碍让开，变成普通格（搁着灯的桩不动）。
+## cells 可能是大家共用的那张棋盘（from_deal 直接拿 board.cells），改之前先复制一份自己的
+func _open_walls(radius: float) -> void:
+	if not _own_cells:
+		cells = cells.duplicate()
+		_own_cells = true
+	for c in cells:
+		if cells[c] == BoardGen.BLOCKED and not things.has(c) and BoardGen.dist(c, pos) <= radius:
+			cells[c] = BoardGen.NORMAL
+			opened[c] = true
 
 ## 放灯：把一盏手里的灯放到 t 上（之后它就是一格"有灯"的格子）。放灯花 hold_cost 步，不扣连击。返回放没放成
 func place(t: Vector2i) -> bool:
@@ -243,6 +411,7 @@ func place(t: Vector2i) -> bool:
 	moves -= hold_cost
 	placed += 1
 	steps += 1
+	_stood = pos                 # 放灯的时侯人没挪窝
 	_tick()
 	if available().is_empty() and not finished:
 		finished = true
@@ -253,6 +422,7 @@ func place(t: Vector2i) -> bool:
 ## 手里有灯、眼前的灯却都够不着的时侯，这一拍可能只放灯不跳（也返回现在的位置；放没放看 placed）
 func next_move() -> Vector2i:
 	var av := available()
+	if shadow_pace > 0.0 and not shadow_path.is_empty(): av = _avoid_shadow(av)
 	if portal_open():
 		if av.has(portal): return portal
 		return _step_toward([portal], av)
@@ -271,6 +441,13 @@ func next_move() -> Vector2i:
 			if key.x < best_key.x or (key.x == best_key.x and key.y < best_key.y):
 				best = t
 				best_key = key
+		# 一号对手：灯和道具一视同仁，哪个近拿哪个（一样近先拿灯）
+		if bot == BOT_NEAREST_THING:
+			for t in items:
+				var d := BoardGen.dist(t, pos)
+				if d < best_key.x:
+					best = t
+					best_key.x = d
 		return best
 	if not items.is_empty():
 		var best_item := items[0]
@@ -281,8 +458,13 @@ func next_move() -> Vector2i:
 				best_d = BoardGen.dist(t, pos)
 		return best_item
 	var targets: Array[Vector2i] = []
-	for t in things:
-		if lamp_at(t): targets.append(t)
+	# 二号对手：眼前的灯都够不着了，先去找道具（够不着的也走过去拿），拿到道具再回来看
+	if bot == BOT_ITEMS_WHEN_STUCK:
+		for t in things:
+			if not lamp_at(t): targets.append(t)
+	if targets.is_empty():
+		for t in things:
+			if lamp_at(t): targets.append(t)
 	if targets.is_empty(): return _empty_step(av) if spawns_lamps else pos
 	# 手里有灯：看看放一盏接过去划不划算。划算就放，这一拍只放灯不跳
 	if held > 0 and moves >= hold_cost:
@@ -294,6 +476,24 @@ func next_move() -> Vector2i:
 	# 灯都在、可是一盏也走不到（比如隔着一道要斜跳才过得去的口子，连击又不够）：踩一个空格，等新的灯刷出来
 	if next == pos and spawns_lamps: next = _empty_step(av)
 	return next
+
+## 有影子的时侯，不往它身上撞（随手玩的人也看得见它）：影子在哪一格待过多久是算得出来的，
+## 这一跳落过去、在上面站着想下一步的那段时间，只要和它待在同一格有重叠，这一格就不去
+func _avoid_shadow(av: Array[Vector2i]) -> Array[Vector2i]:
+	var t_now := self.now if now >= 0.0 else float(steps) * think
+	var land_at := t_now + think               # 这一跳落地
+	var leave_at := t_now + 2.0 * think        # 想完下一步、起跳离开
+	var out: Array[Vector2i] = []
+	for c in av:
+		var unsafe := false
+		for j in range(shadow_at, shadow_path.size()):      # 影子已经走过的格子它不会再去，只看它眼前和前头的
+			if shadow_path[j] != c: continue
+			var arrives := shadow_delay + float(j + 1) * shadow_pace
+			var leaves := (shadow_delay + float(j + 2) * shadow_pace) if j + 1 < shadow_path.size() else 1e18     # 走到最后（水车）就不走了
+			if arrives < leave_at and leaves >= land_at: unsafe = true
+			break
+		if not unsafe: out.append(c)
+	return out
 
 ## 手里有灯的时侯，放在哪一格最划算。要有灯现在够不着才放（都够得着就不用放）。
 ## 候选是现在够得着的空格。对每一格算两笔账：从脚下直接走过去要踩几个空格（before），
@@ -445,6 +645,88 @@ func follow(route: Array, limit: int = 500) -> Dictionary:
 		won = false
 	return result()
 
+## 照着一条解法走一遍：line 是依次落地的格子（求解器给的），一格都不跳过——里面可能有故意踩的空格、回头的路、
+## 走过两遍的格子。哪一步落不到（够不着、花不起步数）就是没过，stuck_at 记那一格。返回和 run() 一样的结果
+func replay(line: Array, limit: int = 500) -> Dictionary:
+	for t in line:
+		if finished or steps >= limit: break
+		if not available().has(t):
+			finished = true
+			won = false
+			stuck_at = t
+			return result()
+		land(t)
+		if finished and not won:
+			stuck_at = t
+			return result()
+	if not finished:
+		finished = true
+		won = false
+	return result()
+
+## 复制一份现在的局面。求解器搜索要从一个局面分出好几种走法，每种都得从一份自己的拷贝走。
+## cells 没被自己改过（铜钱开墙）的时侯还是共用那一张，省内存
+func clone() -> BoardSim:
+	var c := BoardSim.new()
+	c.bot = bot
+	c.cells = cells.duplicate() if _own_cells else cells
+	c._own_cells = _own_cells
+	c.things = things.duplicate()
+	c.pos = pos
+	c.back = back
+	c.portal = portal
+	c.need = need
+	c.got = got
+	c.combo = combo
+	c.shoe = shoe
+	c.dash = dash
+	c.shields = shields
+	c.keep_combo = keep_combo
+	c.moves = moves
+	c.max_moves = max_moves
+	c.rp = rp
+	c.portal_free = portal_free
+	c.spawns_lamps = spawns_lamps
+	c.springs_used = springs_used.duplicate()
+	c.crumble_stays_broken = crumble_stays_broken
+	c.broken = broken.duplicate()
+	c.opened = opened.duplicate()
+	c.held = held
+	c.hold_cost = hold_cost
+	c.placed = placed
+	c.placed_cells = placed_cells.duplicate()
+	c.last_placed = last_placed
+	c.wind = wind
+	c.wind_bonus = wind_bonus
+	c.wind_penalty = wind_penalty
+	c.wind_floor = wind_floor
+	c.night = night
+	c.night_seconds = night_seconds
+	c.night_every = night_every
+	c.night_gain = night_gain
+	c.night_left = night_left
+	c.think = think
+	c.night_out = night_out
+	c.night_lost = night_lost
+	c.drum = drum
+	c.drum_left = drum_left
+	c.drum_lost = drum_lost
+	c.shadow_pace = shadow_pace
+	c.shadow_delay = shadow_delay
+	c.shadow_path = shadow_path.duplicate()
+	c.shadow_at = shadow_at
+	c.shadow_lost = shadow_lost
+	c._stood = _stood
+	c.now = now
+	c.missteps = missteps
+	c.steps = steps
+	c.max_combo = max_combo
+	c.items_taken = items_taken
+	c.finished = finished
+	c.won = won
+	c.stuck_at = stuck_at
+	return c
+
 ## 从头走到结束（过了、步数用完又没处去、灯灭了、或者走得比 limit 步还多）
 func run(limit: int = 500) -> Dictionary:
 	while not finished and steps < limit:
@@ -462,4 +744,5 @@ func run(limit: int = 500) -> Dictionary:
 ## 这一局的结果
 func result() -> Dictionary:
 	return {"won": won, "missteps": missteps, "steps": steps, "max_combo": max_combo, "items": items_taken,
-		"placed": placed, "night_out": night_out, "night_lost": night_lost, "moves": moves, "got": got}
+		"placed": placed, "night_out": night_out, "night_lost": night_lost, "moves": moves, "got": got,
+		"drum_lost": drum_lost, "drum_left": drum_left, "shadow_lost": shadow_lost, "shadow_at": shadow_at}

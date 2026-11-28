@@ -3,7 +3,7 @@
 
 rates.md 里有两段是用数据生成的，各用一对记号围起来；别的话（怎么量的、试过哪些数、夜巡的敏感性）是手写的，不动：
     <!-- 结论：开始 --> … <!-- 结论：结束 -->          四档的总结表
-    <!-- 每一关：开始 --> … <!-- 每一关：结束 -->      每一档巡夜、长夜、游戏里摆好的 12 局
+    <!-- 每一关：开始 --> … <!-- 每一关：结束 -->      每一档巡夜、长夜、游戏里摆好的那些局
 
 用法（在本机，工程根目录下）:
     tools/playtest/agent.sh a7 rates 200 > builds/rates.txt        # 先量一遍（四档各 200 局）
@@ -55,7 +55,7 @@ def fixed(block):
     lines = []
     on = False
     for line in block.split("\n"):
-        if line.startswith("游戏里摆好的那 12 局"):
+        if re.match(r"游戏里摆好的那 \d+ 局", line):
             on = True
             continue
         if not on:
@@ -75,7 +75,7 @@ def md_table(header, rows):
 
 
 def summary(blocks):
-    out = ["| 难度 | 巡夜整局打通 | 巡夜每关平均 | 长夜 12 更全过 | 摆好的 12 局：照路线走 | 摆好的 12 局：贪心，每关带满步数 |", "|---|---|---|---|---|---|"]
+    out = ["| 难度 | 巡夜整局打通 | 巡夜每关平均 | 长夜 12 更全过 | 游戏里摆好的那些局：照路线走 | 游戏里摆好的那些局：贪心，每关带满步数 |", "|---|---|---|---|---|---|"]
     for name in ORDER:
         b = blocks[name]
         f = fixed(b)
@@ -96,18 +96,18 @@ def per_tier(blocks):
             out.append("`%s`\n" % rules.group(1).strip())
         out.append("巡夜，%s 局（每局从第一关打起，没过就停；步数带过关的档，下一关带着上一关剩下的步数）：" % one(b, r"巡夜 (\d+) 局"))
         out.append("")
-        out.append(md_table(["关", "名称", "到了", "过了", "过关率", "平均踩空", "平均放灯", "蜡烛烧完", "换过风向", "摆不出来"],
-                            [p[:10] for p in table(b, "巡夜 ", "整局打通")]))
+        out.append(md_table(["关", "名称", "到了", "过了", "过关率", "平均踩空", "平均放灯", "蜡烛烧完", "换过风向", "摆不出来", "规矩没守住"],
+                            [p[:11] for p in table(b, "巡夜 ", "整局打通")]))
         out.append("整局打通 **%s%%**，每关平均 **%s%%**。\n" % (one(b, r"整局打通 ([\d.]+)%"), one(b, r"每一关平均过关率 ([\d.]+)%")))
         out.append("长夜前 12 更，%s 局（长夜里每一档都带步数，每更补一步）：" % one(b, r"长夜前 \d+ 更，(\d+) 局"))
         out.append("")
-        # 长夜的行是"1  第 1 更  到了 过了 …"：名称占了三栏
+        # 长夜的行是"1  第 1 更  到了 过了 …"：名称占了三栏（长夜的行最后那一栏是空的）
         out.append(md_table(["更", "到了", "过了", "过关率", "平均踩空", "平均放灯", "蜡烛烧完", "换过风向", "摆不出来"],
                             [[p[0]] + p[4:12] for p in table(b, "长夜前 ", r"\d+ 更全过")]))
         out.append("12 更全过 **%s%%**。\n" % one(b, r"\d+ 更全过 ([\d.]+)%"))
         f = fixed(b)
         if f:
-            out.append("游戏里摆好的那 12 局：\n")
+            out.append("游戏里摆好的那些局：\n")
             out.extend("- " + line for line in f)
             out.append("")
     return "\n".join(out) + "\n"
