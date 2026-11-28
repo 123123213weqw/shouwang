@@ -63,7 +63,6 @@ enum LampMode {
 @export_group("规矩：手里的灯", "hold_")
 @export var hold_lamps := 0             ## 【规矩】开局手里有几盏自己的灯，可以放到够得着的空格上（放一盏花一步）。0 是没有这条
 @export var hold_cost := 1              ##   放一盏花几步
-@export var hold_per_coin := 1          ##   捡到铜钱多几盏
 
 @export_group("规矩：风向", "wind_")
 @export var wind := false               ## 【规矩】每关有风向：顺风跳得远、逆风跳得近
@@ -73,11 +72,16 @@ enum LampMode {
 										##     写 0 就是逆风连一格都跳不动（连击低的时候会被困住，河灯也常摆不出来）
 
 @export_group("规矩：夜巡", "night_")
-@export var night_watch := false        ## 【规矩】左上角有一支蜡烛在烧：蜡烧完，离你最远的那盏河灯就灭。
+@export var night_watch := false        ## 【规矩】右上角有一支蜡烛在烧：蜡烧完，离你最远的那盏河灯就灭。
 										##     摆好的一局里灯少了一盏就收不齐，所以这一关就守不住了
 @export var night_seconds := 30.0       ##   一支蜡烧多久（秒）：一关开头看棋盘的时间，也是蜡最长能长回多少
 @export var night_every := 6.0          ##   灭了一盏以后，蜡重新长回这么长（秒）
 @export var night_gain := 3.0           ##   每跳一下，蜡长回几秒。想一步比它久，蜡就净短一截；一路都这么慢就烧完了
+
+@export_group("关卡规矩的松紧", "twist_")
+## 关卡自己带的规矩（LevelResource.twists：更鼓、追影……）玩法一样，这一档只管它松还是紧：乘在关卡写的数上
+@export var twist_time_mul := 1.0            ## 限时一类的规矩（更鼓）给多长时间：大于 1 更宽，小于 1 更紧
+@export_range(0.2, 3.0) var twist_chase_mul := 1.0      ## 追人一类的规矩（追影）影子几秒走一格：大于 1 影子更慢
 
 @export_group("长夜", "endless_")
 @export var endless_carry := true       ## 长夜里步数带过去，每更补一步（生存压力）

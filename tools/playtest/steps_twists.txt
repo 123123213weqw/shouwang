@@ -1,0 +1,73 @@
+# 关卡自己带的规矩（更鼓、追影）在游戏里对不对，顺带第四章六张图都载入一遍、拍下来：
+#   第 13 关 鹭洲 不带规矩（鼓和影子都不该有）→ 第 14 关 歧渡（岔路两条道都摆上了东西 + 更鼓：鼓在走、暂停菜单开着不走、时间到了结算、重来复原）
+#   → 第 15 关 回澜（追影：主角跳一步、影子追上来）→ 第 16 到 18 关载入
+#   tools/playtest/agent.sh a7 drive tools/playtest/steps_twists.txt twists
+# 每一关载入以后顺带查右上角那一行没压着别的。开头和结尾都是中等（选难度会写存档）
+call pad_adapter.gd debug_ruleset 1
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 5
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+call pad_adapter.gd debug_goto_level 13
+sleep 10
+call pad_adapter.gd debug_twist_check loaded
+call pad_adapter.gd debug_hud_check
+snap 01_l13
+call pad_adapter.gd debug_goto_level 14
+sleep 10
+call pad_adapter.gd debug_twist_check lanes
+call pad_adapter.gd debug_twist_check loaded
+call pad_adapter.gd debug_hud_check
+snap 02_l14
+# 更鼓在走。头一回遇到的提示条弹着的时侯它不走，所以多等一会儿
+sleep 10
+call pad_adapter.gd debug_twist_check ticking
+# 暂停菜单开着：不走（菜单开了以后再记）
+key Escape
+sleep 1
+call pad_adapter.gd debug_twist_check mark
+sleep 2
+call pad_adapter.gd debug_twist_check held
+snap 03_l14_pause
+click_btn ResumeGameButton
+sleep 1
+# 时间到了：结算面板，标题写"更鼓响了"
+call pad_adapter.gd debug_twist 2 1.0
+sleep 2
+call pad_adapter.gd debug_twist_check over 更鼓响了
+snap 04_l14_over
+click_btn RetryLevelButton
+sleep 10
+call pad_adapter.gd debug_twist_check retry
+# 追影：主角照着路线跳一步（多一个脚印），把影子的时钟拨到它追上来
+call pad_adapter.gd debug_goto_level 15
+sleep 10
+call pad_adapter.gd debug_twist_check loaded
+call pad_adapter.gd debug_hud_check
+snap 05_l15
+call pad_adapter.gd debug_twist 4
+sleep 2
+call pad_adapter.gd debug_twist 3 20
+sleep 2
+call pad_adapter.gd debug_twist_check over 被影子追上了
+snap 06_l15_over
+click_btn RetryLevelButton
+sleep 10
+call pad_adapter.gd debug_twist_check retry
+call pad_adapter.gd debug_goto_level 16
+sleep 8
+call pad_adapter.gd debug_twist_check loaded
+call pad_adapter.gd debug_hud_check
+snap 07_l16
+call pad_adapter.gd debug_goto_level 17
+sleep 8
+call pad_adapter.gd debug_twist_check loaded
+call pad_adapter.gd debug_hud_check
+snap 08_l17
+call pad_adapter.gd debug_goto_level 18
+sleep 8
+call pad_adapter.gd debug_twist_check loaded
+call pad_adapter.gd debug_hud_check
+snap 09_l18
+call pad_adapter.gd debug_ruleset 1

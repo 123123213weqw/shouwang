@@ -1,6 +1,6 @@
 extends SceneTree
 ## 难度四档各让"随手玩"的机器人（BoardSim）打多少局，算过关率。不开游戏，纯逻辑：
-##   godot --headless --path <工程目录> --script res://tools/tier_rates.gd -- [runs=200] [think=1.0] [tiers=easy,normal,hard,extreme] [ascii=1] [seed=20261126]
+##   godot --headless --path <工程目录> --script res://tools/tier_rates.gd -- [runs=200] [think=1.0] [tiers=easy,normal,hard,extreme] [ascii=1] [seed=20261126] [from=1]
 ##   （tools/playtest/agent.sh a7 rates [局数] [每步想几秒] [档，逗号隔开]）
 ##
 ## 摆法和游戏里是同一套代码（BoardGen.ruleset_opt：按难度的规矩改摆法、带风向、最后一跳够不够得着水车），
@@ -11,20 +11,21 @@ extends SceneTree
 ##      没过这一局就到此为止。步数带过关的档，下一关的步数是上一关剩下的（和游戏里一样），
 ##      所以"到了这一关的时侯还剩几步"也是真实的分布。报每一关"到了的人里过了的占多少"、平均踩空几次、
 ##      放了几盏灯、因为蜡烛烧完没过的有几局；最后是整局打通的比例
-##   2. 巡夜游戏里真正摆出来的那 12 局（种子和游戏里一样：7000 + 关数 × 37，风也照游戏里的规矩刮）：
-##      照着路线走的（一步不错）必须 12 关都过——这是"摆出来的局一定有解"的核对；
+##   2. 巡夜游戏里真正摆出来的那些局（关卡按目录读，种子和游戏里一样：7000 + 关数 × 37，风也照游戏里的规矩刮）：
+##      照着路线走的（一步不错）必须每一关都过——这是"摆出来的局一定有解"的核对；
 ##      贪心的顺序打一遍（没过就停），再每关都带满步数各打一遍
+##      带规矩的关（更鼓、追影）在离线的这一遍里几乎是摆设：机器人每步只想 think 秒（默认 1 秒），想得不慢的人它追不上。
+##      想看规矩对想得慢的人管不管用，用 tools/twist_probe.gd（agent.sh a7 twists）：它按每步想 2/4/6/8 秒各量一遍
 ##   3. 长夜前 12 更，同 1
 ## think（每走一步想多久，秒）只对开了夜巡的档有影响：机器人自己是不想的，这里按"一个真人每走一步想多久"代入。
 ## 机器人不学会：重来一关它还是那么走，所以"可以重来"对它的成绩没有帮助（对真人有）。
 ## 用的是默认角色（守夜人）的数：5 步，连击为 0 时跳 1.1 格、每点连击加 0.2 格、连击算到 10 为止（简单档每一跳再加半格）。
 ## 它不用主动技能。
-## 退出码：每一档游戏里摆好的那 12 局都摆得出来、照着路线走都过得了；四档由易到难（整局打通的比例一档比一档低，
+## 退出码：每一档游戏里摆好的那些局都摆得出来、照着路线走都过得了；四档由易到难（整局打通的比例一档比一档低，
 ## 每一关的平均过关率一档比一档低 2 个点以上）；第一档随手玩也该有八成以上打穿、每关平均九成八以上；
 ## 每一档长夜前 12 更"摆不出来"的局不超过 2%。都满足是 0，否则是 1。
 ## 局数少了会有偶然的起伏：下结论至少打 150 局。
 
-const CAMPAIGN := ["c1_1", "c1_2", "c1_3", "c1_4", "c2_1", "c2_2", "c2_3", "c2_4", "c3_1", "c3_2", "c3_3", "c3_4"]
 const ENDLESS_LEVELS := 12
 const MOVES := 5                      # 默认角色的步数
 
@@ -37,21 +38,35 @@ var _tiers: Array = []                # Ruleset
 var _runs := 200
 var _think := 1.0
 var _seed := 20261126
-var _ascii := false                   # 把游戏里摆好的那 12 局画成字符画
+var _ascii := false                   # 把游戏里摆好的那些局画成字符画
+var _from := 1                        # 从第几关算起（1 是从头算）
+var _index: Array = []                # _levels 里每一关在巡夜里是第几关（从 0 数）
 var _fail := 0
 
 func _init() -> void:
 	_read_args()
-	for name in CAMPAIGN:
-		var res := load("res://resources/campaign/%s.tres" % name) as LevelResource
-		if res == null or res.map.is_empty():
-			print("FAIL 读不到关卡 %s" % name)
-			_fail += 1
+	# 关卡按目录读（和游戏里一样）；from 是从第几关算起（给第四章这类带规矩的关单独量的时候用）
+	var all_levels := LevelResource.load_campaign()
+	if all_levels.is_empty():
+		print("FAIL 读不到 resources/campaign/ 里的关卡")
+		quit(1)
+		return
+	var puzzles: Array[String] = []
+	for i in all_levels.size():
+		if i < _from - 1: continue
+		var res: LevelResource = all_levels[i]
+		# 谜题关（灯和道具画在字符画上的）不在这儿量：随手玩的机器人过不了是设计出来的，
+		# 由 tools/puzzle_solver.gd 逐关核对（agent.sh a7 puzzles）。这儿只量生成出来的关（前两关）和长夜
+		if res.puzzle:
+			puzzles.append(str(i + 1))
 			continue
 		_levels.append(res)
 		_boards.append(BoardGen.parse_map(res.map))
+		_index.append(i)                 # 这一关在巡夜里是第几关（从 0 数）：摆法按它查表
 	_tiers = _load_rulesets()
 	print("难度四档的过关率：每一档打 %d 局；机器人每走一步想 %.1f 秒；用的是默认角色（%d 步）" % [_runs, _think, MOVES])
+	if not puzzles.is_empty():
+		print("谜题关（第 %s 关）不在这儿量：灯岛之间是只有道具才解得开的锁，随手玩的机器人过不了是设计出来的，见 a7 puzzles" % "、".join(puzzles))
 	var summary: Array = []
 	for r in _tiers:
 		summary.append(_report(r))
@@ -73,6 +88,7 @@ func _read_args() -> void:
 			"runs": _runs = maxi(int(kv[1]), 20)
 			"think": _think = maxf(float(kv[1]), 0.0)
 			"seed": _seed = int(kv[1])
+			"from": _from = maxi(int(kv[1]), 1)
 			"ascii": _ascii = kv[1] == "1"
 			"tiers": set_meta("tiers", kv[1].split(","))      # 只算这几档（按 id）
 			# 调数值用的：set=名字=值（可以写好几回）把选中的档里这个数临时改掉，不动 .tres。
@@ -125,13 +141,16 @@ func _as_value(text: String, like: Variant) -> Variant:
 
 ## 按这一档的规矩摆一局，让机器人从带 moves 步进来打完。摆不出来返回 {"dealt": false}
 func _play(r: Ruleset, board: Dictionary, index: int, moves: int, deal_seed: int, wind: Vector2i, endless: bool, last_wind := Vector2i.ZERO, avoid := Vector2i.ZERO) -> Dictionary:
-	var lamps: int = BoardGen.params(index).fish if endless else int(_levels[index].fish_before_end_portal)
+	var level: LevelResource = _levels[index]
+	var true_index: int = int(_index[index]) if index < _index.size() else index
+	var lamps: int = BoardGen.params(index).fish if endless else int(level.fish_before_end_portal)
 	var n := maxi(1, int(round(lamps * r.lamp_scale)))
-	var base: Dictionary = BoardGen.endless_opt(index, n) if endless else BoardGen.campaign_opt(index, n)
+	var base: Dictionary = BoardGen.endless_opt(index, n) if endless else BoardGen.campaign_opt(true_index, n)
 	base.reach = _reach_for(r)
-	# 和游戏里一样：摆一局，有风向的规矩时连风向一起定（头一个方向摆不出来就换一个方向）。
-	# last_wind 是上一关"头一个试的方向"：只跟种子有关，所以从头打上来和直接跳到这一关是同一种风
-	var picked := BoardGen.deal_tiered(board, base, r, deal_seed, last_wind, avoid)
+	# 和游戏里一样（main.place_deal）：岔路的图每条道各摆一条路线；带着规矩的关要求最后一盏灯够得着水车；
+	# 有风向的规矩时连风向一起定（头一个方向摆不出来就换一个）。last_wind 是上一关"头一个试的方向"：只跟种子有关
+	var lanes: Array = [] if endless else level.lanes
+	var picked := BoardGen.deal_board(board, base, lanes, level.lanes_by_column, r, deal_seed, last_wind, avoid, not (endless or level.twists.is_empty()))
 	var d: Dictionary = picked.deal
 	if d.is_empty():
 		return {"dealt": false, "why": BoardGen.last_fail}
@@ -142,6 +161,9 @@ func _play(r: Ruleset, board: Dictionary, index: int, moves: int, deal_seed: int
 	var cells: Dictionary = (board.cells as Dictionary).duplicate()
 	BoardGen.adjust_springs(cells, board.start, board.portal, r.spring_add, d.route, rng)
 	var sim := BoardSim.from_deal({"cells": cells, "portal": board.portal, "start": board.start}, d, moves, _reach_for(r), r.portal_free)
+	sim.need = int(picked.lamps)                  # 岔路：水车只收一条道的灯数；别的道上的东西也在棋盘上
+	for e in picked.extras:
+		sim.things[e.cell] = e.kind
 	sim.max_moves = _max_moves(r)
 	sim.held = r.hold_lamps
 	sim.hold_cost = r.hold_cost
@@ -151,6 +173,9 @@ func _play(r: Ruleset, board: Dictionary, index: int, moves: int, deal_seed: int
 	sim.wind_floor = r.wind_floor
 	if r.night_watch:
 		sim.enable_night(r.night_seconds, r.night_every, r.night_gain, _think)
+	# 关卡自己带的规矩（更鼓、追影）：按这一档的松紧换算以后设进来
+	for t in level.twists:
+		if t != null: t.apply_sim(sim, r, _think, d.route, board.portal)
 	# 步数没带满进关：路线以外多一个蒸笼（游戏里放在第一个这样的空格上）
 	if moves < sim.max_moves:
 		for c in cells:
@@ -165,6 +190,8 @@ func _play(r: Ruleset, board: Dictionary, index: int, moves: int, deal_seed: int
 	res["wind"] = wind
 	res["wind_tried"] = picked.wind_tried
 	res["initial_wind"] = _initial_wind(r, deal_seed, last_wind)
+	res["lamps"] = picked.lamps              # 岔路：水车只收一条道的灯数
+	res["extras"] = picked.extras
 	return res
 
 func _max_moves(r: Ruleset) -> int:
@@ -202,6 +229,7 @@ func _run(r: Ruleset, st: Array, rng: RandomNumberGenerator, endless: bool) -> i
 		s.missteps = int(s.missteps) + int(res.missteps)
 		s.placed = int(s.placed) + int(res.placed)
 		if res.night_lost: s.night_lost = int(s.night_lost) + 1
+		if res.drum_lost or res.shadow_lost: s.twist_lost = int(s.twist_lost) + 1
 		if not res.won:
 			return i
 		s.passed = int(s.passed) + 1
@@ -211,7 +239,7 @@ func _run(r: Ruleset, st: Array, rng: RandomNumberGenerator, endless: bool) -> i
 func _blank_stats(n: int) -> Array:
 	var st: Array = []
 	for i in n:
-		st.append({"reached": 0, "passed": 0, "missteps": 0, "placed": 0, "night_lost": 0, "nodeal": 0, "tried": 0})
+		st.append({"reached": 0, "passed": 0, "missteps": 0, "placed": 0, "night_lost": 0, "nodeal": 0, "tried": 0, "twist_lost": 0})
 	return st
 
 # ---------------------------------------------------------------- 报表
@@ -234,7 +262,7 @@ func _report(r: Ruleset) -> Dictionary:
 	out.clear = 100.0 * cleared / _runs
 	print("   整局打通 %.1f%%（%d 局里 %d 局）；每一关平均过关率 %.1f%%" % [out.clear, _runs, cleared, out.avg])
 
-	# 2. 游戏里真正摆出来的那 12 局
+	# 2. 游戏里真正摆出来的那些局
 	out.fixed_ok = _fixed(r)
 
 	# 3. 长夜
@@ -253,7 +281,7 @@ func _report(r: Ruleset) -> Dictionary:
 
 ## 一张表：每一关到了几回、过了几回、过关率、平均踩空、平均放灯、蜡烛烧完没过的。返回每一关平均过关率
 func _print_table(st: Array, endless: bool) -> float:
-	print("   %-4s %-10s %5s %5s %8s %8s %8s %8s %8s %s" % ["关", "名称", "到了", "过了", "过关率", "平均踩空", "平均放灯", "蜡烛烧完", "换过风向", "摆不出来"])
+	print("   %-4s %-10s %5s %5s %8s %8s %8s %8s %8s %8s %s" % ["关", "名称", "到了", "过了", "过关率", "平均踩空", "平均放灯", "蜡烛烧完", "换过风向", "摆不出来", "" if endless else "规矩没守住"])
 	var total := 0.0
 	for i in st.size():
 		var s: Dictionary = st[i]
@@ -264,13 +292,13 @@ func _print_table(st: Array, endless: bool) -> float:
 		var rate: float = 100.0 * int(s.passed) / reached
 		total += rate
 		var what: String = "第 %d 更" % (i + 1) if endless else _levels[i].level_name
-		print("   %-4d %-10s %5d %5d %7.1f%% %8.2f %8.2f %8d %8d %8d" % [i + 1, what, reached, int(s.passed), rate,
-			float(s.missteps) / reached, float(s.placed) / reached, int(s.night_lost), int(s.tried), int(s.nodeal)])
+		print("   %-4d %-10s %5d %5d %7.1f%% %8.2f %8.2f %8d %8d %8d%s" % [i + 1, what, reached, int(s.passed), rate,
+			float(s.missteps) / reached, float(s.placed) / reached, int(s.night_lost), int(s.tried), int(s.nodeal), "" if endless else "%9d" % int(s.twist_lost)])
 	return total / st.size()
 
 ## 巡夜游戏里真正摆出来的那 12 局（种子、风都和游戏里一样）。返回是不是都摆得出来、照着路线走都过得了
 func _fixed(r: Ruleset) -> bool:
-	print("游戏里摆好的那 12 局（种子、风都和游戏里一样）：")
+	print("游戏里摆好的那 %d 局（种子、风都和游戏里一样）：" % _levels.size())
 	var ok := true
 	var wind := Vector2i.ZERO            # 上一关头一个试的风向
 	var last: Vector2i = Vector2i.ZERO   # 上一关最后刮的风向
@@ -280,7 +308,8 @@ func _fixed(r: Ruleset) -> bool:
 	var line_full: Array[String] = []
 	var stopped := -1
 	for i in _levels.size():
-		var deal_seed: int = _levels[i].deal_seed if _levels[i].deal_seed != 0 else 7000 + i * 37
+		var true_i: int = int(_index[i]) if i < _index.size() else i
+		var deal_seed: int = _levels[i].deal_seed if _levels[i].deal_seed != 0 else 7000 + true_i * 37
 		var res := _play(r, _boards[i], i, moves, deal_seed, Vector2i.ZERO, false, wind, last)
 		wind = res.initial_wind
 		last = res.wind
@@ -300,6 +329,13 @@ func _fixed(r: Ruleset) -> bool:
 		fsim.wind_bonus = r.wind_bonus
 		fsim.wind_penalty = r.wind_penalty
 		fsim.wind_floor = r.wind_floor
+		fsim.need = int(res.lamps)
+		for e in res.extras:
+			fsim.things[e.cell] = e.kind
+		if r.night_watch:
+			fsim.enable_night(r.night_seconds, r.night_every, r.night_gain, _think)
+		for t in _levels[i].twists:
+			if t != null: t.apply_sim(fsim, r, _think, d.route, _boards[i].portal)
 		var follow: Dictionary = fsim.follow(d.route)
 		if not follow.won or follow.missteps != 0:
 			ok = false
@@ -316,8 +352,13 @@ func _fixed(r: Ruleset) -> bool:
 		if _ascii:
 			# 字符画每一行前面都带四个空格和一个竖线：看总表的时侯把这些行滤掉就行
 			print("    | -- 第 %d 关 %s：收 %d 盏，道具 %d 件（带沟 %d），换了 %d 个方向才摆出来%s --" % [i + 1, _levels[i].level_name, int(d.lamps), int(d.kinds.size()) - int(d.lamps),
-				d.kinds.filter(func(k): return k == BoardGen.Thing.UMBRELLA or k == BoardGen.Thing.SHOE or k == BoardGen.Thing.LOTUS).size(), int(res.wind_tried), wind_txt])
-			for row in BoardGen.deal_ascii(_boards[i], d).split("\n"):
+				d.kinds.filter(func(k): return BoardGen.GATE_THINGS.has(k)).size(), int(res.wind_tried), wind_txt])
+			var all_route: Array = d.route.duplicate()
+			var all_kinds: Array = d.kinds.duplicate()
+			for e in res.extras:                  # 岔路：别的道上的东西也画上
+				all_route.append(e.cell)
+				all_kinds.append(e.kind)
+			for row in BoardGen.deal_ascii(_boards[i], {"route": all_route, "kinds": all_kinds}).split("\n"):
 				print("    | " + row)
 	print("   照着路线走（必须都过）：" + " ".join(line_route))
 	print("   贪心，顺序打（步数带过关的档带着上一关剩下的）：" + " ".join(line_greedy) + ("" if stopped < 0 else "   → 打到第 %d 关为止" % (stopped + 1)))
@@ -334,7 +375,7 @@ func _wind_name(w: Vector2i) -> String:
 func _check(summary: Array) -> void:
 	print("\n==== 小结 ====")
 	for s in summary:
-		print("   %-6s 整局打通 %5.1f%%   每关平均过关率 %5.1f%%   摆好的 12 局%s" % [s.title, s.clear, s.avg, "都摆得出来、照着路线走都过" if s.fixed_ok else "有问题"])
+		print("   %-6s 整局打通 %5.1f%%   每关平均过关率 %5.1f%%   摆好的 %d 局%s" % [s.title, s.clear, s.avg, _levels.size(), "都摆得出来、照着路线走都过" if s.fixed_ok else "有问题"])
 	if summary.size() < 2: return
 	for i in range(1, summary.size()):
 		var a: Dictionary = summary[i - 1]

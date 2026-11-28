@@ -24,3 +24,5 @@ wind = true
 wind_bonus = 0.5
 wind_penalty = 0.5
 wind_floor = 1.0
+twist_time_mul = 0.85
+twist_chase_mul = 0.9

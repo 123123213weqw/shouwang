@@ -1,0 +1,25 @@
+# 走不动了的两种局面：主角真的跳一下，等脆格长回来（2.5 秒）再看。摆局面的是 pad_adapter.gd 的 debug_stuck。
+#   局面二（先摆，它不出结算）：步数还够，从脆格跳到旁边的空格，脆格碎了 → 长回来以后那块又要能跳
+#   局面一：站在脆格上、步数剩 1，跳到旁边的空格 → 步数 0，刚离开的脆格碎了，周围没有不花步数的格子 → 要出结算
+#     （2026-11-27 掌机上卡住过：0 步、没有能跳的格子、也不结算）
+#   tools/playtest/agent.sh a7 drive tools/playtest/steps_stuck.txt stuck
+# 开头和结尾都是中等（选难度会写存档）
+call pad_adapter.gd debug_ruleset 1
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 5
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+click_btn TutorialCloseButton
+sleep 3
+# 在生成的关上摆（第 2 关空格多）。谜题关的脆格上摆着灯、断了也不长回来，摆不了"等脆格长回来"
+call pad_adapter.gd debug_goto_level 2
+sleep 12
+call pad_adapter.gd debug_stuck 2
+sleep 4
+call pad_adapter.gd debug_stuck 3
+call pad_adapter.gd debug_stuck 0
+sleep 4
+call pad_adapter.gd debug_stuck 1
+snap 01_stuck_over
+call pad_adapter.gd debug_ruleset 1

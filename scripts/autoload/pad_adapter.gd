@@ -671,6 +671,20 @@ func debug_tutorial_fake_pad(on: int) -> String:
 func debug_tutorial_seen() -> String:
 	return "seen: " + ", ".join(Game.tutorial_seen.keys())
 
+## 让某几条提示再看一遍（ids 用逗号隔开，例如 debug_tutorial_forget drum,shadow）：录录像的时侯用。
+## 别的提示照旧，玩法卡片也不会再弹
+func debug_tutorial_forget(ids: String) -> String:
+	var n := 0
+	for id in ids.split(","):
+		if Game.tutorial_seen.has(id):
+			Game.tutorial_seen.erase(id)
+			n += 1
+	var main := get_node_or_null("/root/Main")
+	if main and main.tutorial:
+		for id in ids.split(","):
+			main.tutorial._shown.erase(id)
+	return "OK 这几条提示会再看一遍：%s（清掉了 %d 条）" % [ids, n]
+
 func debug_char_variant(index: int) -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game"
@@ -746,10 +760,11 @@ func debug_state() -> String:
 		if tile.is_available: available += 1
 		if tile.is_broken(): broken += 1
 	var pos: Vector2 = main.grid.world_to_grid_position(main.character.global_position)
-	return "label='%s' index=%d mode=%d tiles=%d types=%s available=%d broken=%d moves=%d combo=%d fish=%d/%d credits=%.1f pos=(%.1f,%.1f) score=%d records=%s missteps=%d shields=%d reach=%.2f dealt=%s ready=%s" % [
+	return "label='%s' index=%d mode=%d tiles=%d types=%s available=%d broken=%d moves=%d combo=%d fish=%d/%d credits=%.1f pos=(%.1f,%.1f) score=%d records=%s missteps=%d shields=%d reach=%.2f dealt=%s ready=%s levels=%d twist='%s'" % [
 		main.level_label.text, main.current_level_index, Game.game_mode, main.grid.tiles.size(), counts, available, broken,
 		main.moves_left, main.combo, main.current_fish_count, main.fish_before_end_portal, main.credits, pos.x, pos.y,
-		main.score, Game.best_records, main.level_missteps, main.shields, main._reach_now(), str(not main.current_deal.is_empty()), str(main.level_ready)]
+		main.score, Game.best_records, main.level_missteps, main.shields, main._reach_now(), str(not main.current_deal.is_empty()), str(main.level_ready),
+		main.levels.size(), main.fail_title]
 
 func debug_jump_to(tile_type: int, empty_only: int = 0) -> String:
 	var main := get_node_or_null("/root/Main")
@@ -928,6 +943,14 @@ func debug_autoplay(mode: int, max_level: int = 999) -> String:
 func debug_autoplay_report() -> String:
 	return JSON.stringify(_auto_report)
 
+## 贪心机器人（debug_autoplay 2）用哪一种打法，同 BoardSim.BOT_*：0 最近灯就跳、1 最近的东西就拿、2 灯够不着了才找道具。
+## 给"不动脑必输"的检查用（tools/playtest/puzzle_bots_v100.sh）：三台各打一遍，按章要求前几台必须输
+var _auto_bot := 0
+
+func debug_auto_bot(b: int) -> String:
+	_auto_bot = clampi(b, 0, 2)
+	return "OK 贪心机器人换成 %d 号打法（%s）" % [_auto_bot, ["最近灯就跳", "最近的东西就拿", "灯够不着了才找道具"][_auto_bot]]
+
 ## 现在选哪一档难度（0 起，按文件名排）。只对之后开的局生效
 func debug_ruleset(index: int) -> String:
 	if index < 0 or index >= Game.rulesets.size(): return "no ruleset %d (there are %d)" % [index, Game.rulesets.size()]
@@ -948,7 +971,7 @@ func debug_export_check() -> String:
 			problems.append("第 %d 档（%s）没有排在第 %d 档（%s）后面" % [i + 1, Game.rulesets[i].title, i, Game.rulesets[i - 1].title])
 		if Game.rulesets[i].rule_count() < Game.rulesets[i - 1].rule_count():
 			problems.append("%s 的规矩比 %s 还少" % [Game.rulesets[i].title, Game.rulesets[i - 1].title])
-	# 画面左上角的旗子、蜡烛、灯盏：有风向或夜巡的档要用的图
+	# 画面右上角的旗子、蜡烛、灯盏：有风向或夜巡的档要用的图
 	for path in ["res://assets/sprites/ui/rules/wind_flag.png", "res://assets/sprites/ui/rules/candle.png", "res://assets/sprites/ui/rules/candle_holder.png",
 			"res://assets/sprites/ui/rules/chevron.png", "res://scripts/uis/difficulty_stepper.gd"]:
 		if load(path) == null: problems.append("读不到 %s" % path)
@@ -1143,6 +1166,229 @@ static func _effective_z(item: CanvasItem) -> int:
 		node = c.get_parent()
 	return z
 
+## 关卡自己的规矩（更鼓、追影）现在什么样（在游戏里）
+func debug_twist_state() -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var drum := "没有更鼓" if main.drum_total <= 0.0 else "更鼓还剩 %.1f/%.1f 秒" % [main.drum_left, main.drum_total]
+	var shadow := "没有影子" if main.shadow_pace <= 0.0 else "影子追到第 %d 个脚印（共 %d 个），%.2f 秒一格，等 %.1f 秒出发，已过 %.1f 秒%s" % [
+		main.shadow_at, main.shadow_path.size(), main.shadow_pace, main.shadow_delay, main.shadow_clock, "，画面上有影子" if main.shadow_figure != null else "，画面上没有影子"]
+	var title := "结算面板没出来" if not main.final_score_control.visible else "结算面板出来了，标题「%s」" % main.final_score_control.game_over.text
+	return "%s｜%s｜时钟%s｜%s｜%s" % [drum, shadow, "停着" if not main._time_flows() else "走着", title, debug_rules_state()]
+
+var _twist_mark := -1.0                 # 排查用：记一下更鼓还剩几秒（看它停没停）
+
+## 关卡的规矩在游戏里对不对。stage 是查哪一步（查 over 的时侯第二个参数给预期的标题，例如 debug_twist_check over 更鼓响了）：
+##   loaded   这一关载入完了：带的规矩都在（鼓在旗子、蜡烛右边，影子站在起点），数按这一档换算过；没带的一样都没有
+##            （更鼓载入完就开始走，所以只查它剩下的和总时间对得上、没有走得太快）
+##   ticking  更鼓在走（载入完以后过了几秒，剩下的时间少了）
+##   mark     记下更鼓现在剩几秒
+##   held     更鼓没走（暂停菜单开着、提示条弹着的时侯）：和 mark 那一回一样
+##   over     结算面板出来了，标题是预期的（更鼓响了 / 被影子追上了）
+##   retry    重来这一关以后：面板收了，更鼓从头走，影子回到起点、脚印清空
+##   lanes    岔路的图：每条道上都摆了东西（棋盘上的东西比头一条路线上的多）
+##   shadow_moved  影子出发了，追到了脚印上
+func debug_twist_check(stage: String, expect: String = "") -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 关卡的规矩（%s）：没过，不在游戏里" % stage
+	var bad: Array[String] = []
+	match stage:
+		"loaded":
+			var level: LevelResource = main.current_level
+			if level == null:
+				bad.append("没有当前关卡")
+			else:
+				var drum := level.twist("drum")
+				if drum == null:
+					if main.drum_total > 0.0: bad.append("这一关没带更鼓，更鼓却有 %.1f 秒" % main.drum_total)
+					if main.rule_hud != null and main.rule_hud.has_drum(): bad.append("这一关没带更鼓，右上角却有鼓")
+				else:
+					var want: float = drum.seconds_for(main.ruleset)
+					if absf(main.drum_total - want) > 0.01: bad.append("更鼓该是 %.1f 秒，是 %.1f 秒" % [want, main.drum_total])
+					# 载入完就开始走了，查的时侯已经过去几秒：剩下的不能比总时间多，也不能少掉太多（超过四成就是它走得太快）
+					if main.drum_left > want + 0.01 or main.drum_left < want * 0.6: bad.append("更鼓总共 %.1f 秒，载入完才几秒就只剩 %.1f 秒" % [want, main.drum_left])
+					if main.rule_hud == null or not main.rule_hud.has_drum(): bad.append("右上角没有鼓")
+					elif absf(main.rule_hud.drum_left() - main.drum_left) > 0.5: bad.append("右上角写着还剩 %.1f 秒，实际剩 %.1f 秒" % [main.rule_hud.drum_left(), main.drum_left])
+				var shadow := level.twist("shadow")
+				if shadow == null:
+					if main.shadow_pace > 0.0: bad.append("这一关没带追影，影子却有（%.2f 秒一格）" % main.shadow_pace)
+					if main.shadow_figure != null: bad.append("这一关没带追影，画面上却有影子")
+				else:
+					var pace: float = shadow.pace_for(main.ruleset)
+					if absf(main.shadow_pace - pace) > 0.001: bad.append("影子该是 %.2f 秒一格，是 %.2f" % [pace, main.shadow_pace])
+					if absf(main.shadow_delay - shadow.delay) > 0.001: bad.append("影子该等 %.1f 秒出发，是 %.1f" % [shadow.delay, main.shadow_delay])
+					if main.shadow_figure == null: bad.append("画面上没有影子")
+					else:
+						# 还没出发的影子站在主角身后偏左的半格上（main._shadow_start_offset），不是踩在主角身上
+						var home: Vector3 = main.character.global_position + main._shadow_start_offset()
+						if main.shadow_figure.global_position.distance_to(home) > 0.05:
+							bad.append("影子没站在起点上（离该站的半格水面 %.2f，离主角 %.2f）" % [
+								main.shadow_figure.global_position.distance_to(home), main.shadow_figure.global_position.distance_to(main.character.global_position)])
+					if main.shadow_at != -1 or not main.shadow_path.is_empty(): bad.append("刚载入影子就该在起点、一个脚印都没有（第 %d 个，%d 个脚印）" % [main.shadow_at, main.shadow_path.size()])
+				var extras: Array = main.current_deal.get("extras", [])
+				# 谜题关的摆法里也带着 extras（空的，没有别的道）：只看键在不在会误报
+				if level.lanes.is_empty() and not extras.is_empty(): bad.append("不是岔路的图，却有别的道上的东西")
+		"ticking":
+			if main.drum_total <= 0.0: bad.append("这一关没带更鼓")
+			elif main.drum_left > main.drum_total - 1.0: bad.append("更鼓没在走：还剩 %.1f/%.1f 秒" % [main.drum_left, main.drum_total])
+		"mark":
+			_twist_mark = main.drum_left
+		"held":
+			if main.drum_total <= 0.0: bad.append("这一关没带更鼓")
+			elif absf(main.drum_left - _twist_mark) > 0.05: bad.append("更鼓走了：记下的时侯剩 %.2f 秒，现在剩 %.2f 秒" % [_twist_mark, main.drum_left])
+		"over":
+			if not main.final_score_control.visible: bad.append("结算面板没出来")
+			else:
+				if main.final_score_control.game_over.text != expect: bad.append("结算面板的标题是「%s」，该是「%s」" % [main.final_score_control.game_over.text, expect])
+		"retry":
+			if main.final_score_control.visible: bad.append("结算面板没收起来")
+			if main.drum_total > 0.0 and (main.drum_left > main.drum_total + 0.01 or main.drum_left < main.drum_total * 0.6):
+				bad.append("重来以后更鼓该从头走，总共 %.1f 秒，剩 %.1f 秒" % [main.drum_total, main.drum_left])
+			if main.shadow_pace > 0.0:
+				if main.shadow_at != -1 or not main.shadow_path.is_empty(): bad.append("重来以后影子该回到起点（第 %d 个，%d 个脚印）" % [main.shadow_at, main.shadow_path.size()])
+				if main.shadow_figure == null: bad.append("重来以后画面上没有影子")
+			if main.twist_failed: bad.append("重来以后还记着上一回没守住")
+		"lanes":
+			var level: LevelResource = main.current_level
+			if level == null or level.lanes.is_empty(): bad.append("这一关不是岔路的图")
+			else:
+				var on_board: int = _placed_count(main)
+				var on_route: int = main.current_deal.route.size() if not main.current_deal.is_empty() else 0
+				if on_board <= on_route: bad.append("棋盘上 %d 件东西，头一条路线上就有 %d 件：别的道上没摆东西" % [on_board, on_route])
+				if main.fish_before_end_portal >= on_board: bad.append("水车要 %d 盏，可棋盘上一共才 %d 件东西，没有挑的余地" % [main.fish_before_end_portal, on_board])
+		"shadow_moved":
+			if main.shadow_pace <= 0.0: bad.append("这一关没带追影")
+			else:
+				if main.shadow_path.is_empty(): bad.append("一个脚印都没有（主角没跳过）")
+				if main.shadow_at < 0: bad.append("影子还没出发（已过 %.1f 秒，要等 %.1f 秒）" % [main.shadow_clock, main.shadow_delay])
+	if bad.is_empty():
+		return "RESULT 关卡的规矩（%s）：通过（%s）" % [stage, debug_twist_state()]
+	return "RESULT 关卡的规矩（%s）：没过，%d 处：%s" % [stage, bad.size(), "；".join(bad)]
+
+## 排查、测试用（在游戏里）。参数都从遥控上来，是字符串也行：
+##   call pad_adapter.gd debug_twist 0             一行现状（同 debug_twist_state）
+##   call pad_adapter.gd debug_twist 1 1           让更鼓和影子停住（1）或接着走（0）
+##   call pad_adapter.gd debug_twist 2 1.5         把更鼓拨到还剩 1.5 秒
+##   call pad_adapter.gd debug_twist 3 20          把影子的时钟往前拨 20 秒（影子马上追到该到的脚印上）
+##   call pad_adapter.gd debug_twist 5 17          把影子的时钟直接拨到第 17 秒（影子追到第 i 个脚印是在第 shadow_delay + (i + 1) * shadow_pace 秒）
+##   call pad_adapter.gd debug_twist 4 [几步=1]    主角照着摆好的路线真的跳一步（追影：脚印多一个）。给几步就一步一步跳几步
+func debug_twist(action: int, a = 0.0) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	match action:
+		0:
+			return debug_twist_state()
+		1:
+			main.twist_hold = int(float(str(a))) != 0
+			return "OK 更鼓和影子%s" % ("停住了" if main.twist_hold else "接着走")
+		2:
+			if main.drum_total <= 0.0: return "这一关没带更鼓"
+			main.drum_left = clampf(float(str(a)), 0.0, main.drum_total)
+			if main.rule_hud != null: main.rule_hud.set_drum(main.drum_left / main.drum_total, main.drum_left)
+			return "OK 更鼓拨到还剩 %.1f 秒" % main.drum_left
+		3:
+			if main.shadow_pace <= 0.0: return "这一关没带追影"
+			main.shadow_clock += maxf(float(str(a)), 0.0)
+			return "OK 影子的时钟往前拨了 %.1f 秒（已过 %.1f 秒）" % [float(str(a)), main.shadow_clock]
+		5:
+			if main.shadow_pace <= 0.0: return "这一关没带追影"
+			main.shadow_clock = maxf(float(str(a)), 0.0)
+			return "OK 影子的时钟拨到第 %.1f 秒" % main.shadow_clock
+		4:
+			# 接着上回往下跳（换了关才从头）：谜题关的解法里有空格、走过的格子，从头跳会踩成一串空格
+			if _route_level != main.current_level_index:
+				_route_level = main.current_level_index
+				_hop_route_i = 0
+			_hop_more(main, maxi(int(float(str(a))), 1))
+			return "OK 让主角照着路线跳 %d 步（落了地一步步跳，从第 %d 格起）" % [maxi(int(float(str(a))), 1), _hop_route_i]
+	return "不认识的动作 %d" % action
+
+## 主角照着摆好的路线真的跳几步（落了地再跳下一步，跳到跳不到为止）：追影的脚印一格一格多出来。
+## 遥控那一套不等函数跑完，所以不能在这儿等（await）：每落一回地由主角的 moved 信号接着跳下一步
+var _hop_route_i := 0                 # 跳到路线上第几格了
+
+## 这一关让机器人照着走的格子：生成的关是摆出来的路线（只踩有东西的格子），谜题关是关卡里贴的解法
+## （LevelResource.solution，一格都不跳过：里面有故意踩的空格、回头的路）
+func _follow_line(main: Node) -> Array:
+	var d: Dictionary = main.current_deal
+	if d.is_empty(): return []
+	return d.get("solution", []) if d.has("authored") else d.route
+
+func _hop_more(main: Node, left: int) -> void:
+	if left <= 0 or main.current_deal.is_empty(): return
+	var route: Array = _follow_line(main)
+	var authored: bool = main.current_deal.has("authored")
+	var t: Tile = null
+	while _hop_route_i < route.size():
+		var c: Tile = main.tile_at_cell(route[_hop_route_i])
+		_hop_route_i += 1
+		if c == null: continue
+		if not authored and c.object == null: continue       # 生成的关：上面东西已经被收走的格子跳过去不踩
+		t = c
+		break
+	if t == null: return                                    # 路线上剩下的格子都没东西了
+	main.character.move_to(t)
+	# 起跳后的第一帧主角的 is_jumping 还是假的（它要到下一帧才更新），所以看它是不是把这一格当成了落点
+	if main.character.target_tile != t: return               # 没起跳（跳不到）：到此为止
+	if left > 1:
+		# 等这一跳落了地（moved 信号）再跳下一步；落地那一帧主角还算"在跳"（is_jumping 要等这一帧过完才变假），所以再等一帧
+		main.character.moved.connect(func() -> void:
+			main.get_tree().process_frame.connect(func() -> void: _hop_more(main, left - 1), CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
+
+var _route_level := -1                  # _hop_route_i 是哪一关的路线数到第几格了（换了关从头数）
+
+## 让主角照着这一关摆好的路线把剩下的路一口气跳完（落了地就跳下一步，跳到跳不到为止），返回的时侯还在跳；
+## 隔几秒再调一次：还在跳就答 busy，跳完了就交给 debug_next_fish（收完了跳进水车）。
+## 带着更鼓、追影的关要这么走：遥控一步一等太慢，"哪条鱼近跳哪条"又会绕远，真人这么走本来也该输
+func debug_next_route() -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	if main.character.is_jumping: return "busy: still jumping"
+	if _route_level != main.current_level_index:
+		_route_level = main.current_level_index
+		_hop_route_i = 0
+	var route: Array = _follow_line(main)
+	var left := 0
+	if main.current_deal.has("authored"):
+		left = route.size() - _hop_route_i                 # 谜题关：解法里剩下的每一格都要踩
+	else:
+		for i in range(_hop_route_i, route.size()):
+			var t: Tile = main.tile_at_cell(route[i])
+			if t != null and t.object != null: left += 1
+	if left <= 0: return debug_next_fish()
+	_hop_more(main, left)
+	return "hopping the remaining %d steps of the route" % left
+
+## 这一位角色、这一档、这个模式的成绩表上记着打到第几关（没记过是 0）
+func _record_level() -> int:
+	var key := "%d/%s/%s" % [Game.game_mode, Game.ruleset.id, Game.selected_character.id]
+	var rec = Game.best_records.get(key, {})
+	return int(rec.get("level", 0)) if rec is Dictionary else 0
+
+var _practice_record := -1            # 试玩局开头（start 那一步）成绩表上记的第几关，norecord 那一步拿它比
+
+## 试玩局（SW_START_LEVEL 直接从某一关打起）对不对。stage 是查哪一步：
+##   start     一进游戏就在第 from 关上（from 默认 13），这一局记成了试玩局
+##   norecord  试玩局里没过、结算了：成绩表没有变（和 start 那一步记下的一样）
+func debug_practice_check(stage: String, from: String = "13") -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 试玩入口（%s）：没过，不在游戏里" % stage
+	var bad: Array[String] = []
+	match stage:
+		"start":
+			if not main.practice: bad.append("这一局没记成试玩局")
+			if main.current_level_index != int(from) - 1: bad.append("该从第 %s 关打起，现在在第 %d 关" % [from, main.current_level_index + 1])
+			_practice_record = _record_level()       # 先记下成绩表：共用的测试存档里可能已经打通了（通关流程测完就是），不能拿"不到第 13 关"当前提
+		"norecord":
+			var level := _record_level()
+			# 成绩表和开头一样就是没记。试玩局没过的话，记进去只会变成"打到第 from 关"（它从这一关打起，没过）
+			if level != _practice_record: bad.append("试玩局的成绩记进去了：成绩表开头是第 %d 关，现在是第 %d 关" % [_practice_record, level])
+			if not main.final_score_control.visible: bad.append("结算面板没出来")
+			if not main.practice: bad.append("这一局没记成试玩局")
+	if bad.is_empty():
+		return "RESULT 试玩入口（%s）：通过（第 %d 关，试玩局 %s）" % [stage, main.current_level_index + 1, "是" if main.practice else "不是"]
+	return "RESULT 试玩入口（%s）：没过，%d 处：%s" % [stage, bad.size(), "；".join(bad)]
+
 ## 游戏里的背景（进了游戏才有）
 ##   call pad_adapter.gd debug_stage 0             一行状态：哪种布局、水到哪儿到头、几盏河灯
 ##   call pad_adapter.gd debug_stage 1             在主角站的那个格子底下荡开一圈
@@ -1161,6 +1407,12 @@ func debug_deal() -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game"
 	if main.current_deal.is_empty(): return "this level has no deal (lamps are spawned as you go)"
+	# 谜题关：灯和道具就是关卡字符画上画的那些（解法另外打一行）
+	if main.current_deal.has("authored"):
+		var line: Array = _follow_line(main)
+		var steps: PackedStringArray = PackedStringArray()
+		for c in line: steps.append(str(c))
+		return BoardGen.drawn_ascii(BoardGen.parse_map(main.current_level.map)) + "\n解法（棋盘坐标，依次落地）：" + " ".join(steps)
 	return BoardGen.deal_ascii(main.current_board(), main.current_deal)
 
 ## 排查用：这几条规矩现在的状态（难度、风向、夜巡的蜡、手里的灯、步数、重来过几次）
@@ -1189,6 +1441,110 @@ func debug_reach() -> String:
 	for i in dirs.size():
 		out.append("%s %.2f" % [names[i], main.reach_toward(here, here + dirs[i] * main.grid.tile_size.x)])
 	return "能跳（格）：%s；连击 %d，风 %s" % ["，".join(out), main.combo, str(main.wind_dir)]
+
+var _stuck_tile: Tile        # debug_stuck 摆局面时用到的那块脆格：等它长回来以后由下一条命令看结果
+
+## 排查"走不动了"的两种局面。都是先摆好、让主角真的跳一下（走的是平时那套落地、判死的代码），
+## 等脆格长回来（2.5 秒）以后由另一条命令看结果：
+##   call pad_adapter.gd debug_stuck 0     局面一（步数用完）：主角站在一块脆格上，步数剩 1，跳到旁边的空格 → 步数 0，
+##                                         刚离开的脆格碎掉。这个空格周围一跳之内没有不花步数、能落的格子：应该出结算
+##   call pad_adapter.gd debug_stuck 1     局面一的结果。2026-11-27 掌机上卡住过：判死只在落地的当下查一次，那一刻脆格
+##                                         正碎着，被判成"等一等"；它长回来以后没人再看一眼，而步数是 0 的时侯长回来的
+##                                         空格也跳不起 → 0 步、没有能跳的格子、也不结算
+##   call pad_adapter.gd debug_stuck 2     局面二（等脆格长回来）：步数剩 3，主角从脆格跳到旁边的空格，脆格碎了
+##   call pad_adapter.gd debug_stuck 3     局面二的结果：脆格长回来以后应该又能跳回去（不结算）
+## 先摆局面二再摆局面一：局面一出结算面板，摆不了第二个
+func debug_stuck(action: int) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var panel: FinalScoreControl = main.final_score_control
+	match action:
+		0, 2:
+			if panel.visible: return "RESULT 走不动了：没过，结算面板已经开着，先换一关再摆"
+			var pick := _stuck_pair(main, action == 0)
+			if pick.is_empty():
+				# 棋盘上没有现成的脆格（谜题关的脆格上摆着灯，断了也不长回来）：挑一块空格现改成脆格（碎了会长回来）
+				pick = _stuck_make_pair(main, action == 0)
+			if pick.is_empty():
+				return "RESULT 走不动了：没过，这一关的棋盘上找不到能摆这个局面的脆格和空格"
+			var t: Tile = pick[0]
+			var e: Tile = pick[1]
+			_stuck_tile = t
+			main.character.set_tile(t)
+			main.moves_left = 1 if action == 0 else 3
+			main.update_moves_left()
+			main.update_tiles_color()
+			if not e.is_available:
+				return "RESULT 走不动了：没过，站到脆格上以后旁边那块空格还是不能跳（%s）" % _stuck_brief(main)
+			var before: int = main.moves_left
+			main.character.move_to(e)
+			return "OK 局面%s：已从脆格跳到空格，跳之前步数 %d" % ["一" if action == 0 else "二", before]
+		1:
+			var brief := _stuck_brief(main)
+			if panel.visible and panel.game_over.visible:
+				return "RESULT 步数用完：通过（%s）" % brief
+			return "RESULT 步数用完：没过（%s）" % brief
+		3:
+			var brief := _stuck_brief(main)
+			var t := _stuck_tile
+			if t == null or not is_instance_valid(t): return "RESULT 等脆格长回来：没过（还没摆过局面二）"
+			if panel.visible: return "RESULT 等脆格长回来：没过（%s；不该结算）" % brief
+			if t.is_available: return "RESULT 等脆格长回来：通过（%s；长回来的那块又能跳了）" % brief
+			return "RESULT 等脆格长回来：没过（%s；长回来的那块还是不能跳）" % brief
+		_:
+			return "RESULT 走不动了：没过，不认识的动作 %d" % action
+
+## 一行现状：步数、能跳的格子有几块、碎着的脆格有几块、结算面板出没出来
+func _stuck_brief(main: Node) -> String:
+	var available := 0
+	var broken := 0
+	for tile in main.grid.tiles.values():
+		if tile.is_available: available += 1
+		if tile.is_broken(): broken += 1
+	return "步数 %d，能跳的格子 %d 块，碎着的脆格 %d 块，结算面板%s" % [
+		main.moves_left, available, broken, "出来了" if main.final_score_control.visible else "没出来"]
+
+## 找一块脆格 t 和旁边一块空格 e（从 t 一跳就到）。strict 为真时再要求 e 周围一跳之内，除了 t，
+## 没有不花步数、能落的格子：局面一跳过去步数变 0 以后就真的无处可去
+func _stuck_pair(main: Node, strict: bool) -> Array:
+	var reach: float = main._reach_now() * main.grid.tile_size.x
+	for t in main.grid.tiles.values():
+		if t.tile_type != Tile.TileType.CRUMBLE or t.object != null or not t.is_landable(): continue
+		for e in main.grid.tiles.values():
+			if e == t or e.object != null or not e.is_landable() or e.tile_type == Tile.TileType.SPRING: continue
+			if _flat_distance(t, e) > reach: continue
+			if not strict: return [t, e]
+			var clear := true
+			for o in main.grid.tiles.values():
+				if o == t or o == e or not o.is_landable() or _flat_distance(o, e) > reach: continue
+				if main.step_is_free(o): clear = false
+			if clear: return [t, e]
+	return []
+
+## 棋盘上没有现成的脆格时现摆：挑一块空格 t（一跳之内挨着另一块空格 e），把 t 改成脆格。strict 为真时再把 e 一跳之内
+## 摆着灯的格子上的灯收走（不然主角跳到 e 上还有不花步数的格子可去，摆不成"无处可去"）。摆不出来返回空数组
+func _stuck_make_pair(main: Node, strict: bool) -> Array:
+	var reach: float = main._reach_now() * main.grid.tile_size.x
+	for e in main.grid.tiles.values():
+		if e.object != null or not e.is_landable() or e.tile_type != Tile.TileType.NORMAL or e == main.character.target_tile: continue
+		for t in main.grid.tiles.values():
+			if t == e or t.object != null or not t.is_landable() or t.tile_type != Tile.TileType.NORMAL: continue
+			if _flat_distance(t, e) > reach: continue
+			t.tile_type = Tile.TileType.CRUMBLE
+			t.regrows = true
+			t.update_color()
+			if strict:
+				for o in main.grid.tiles.values():
+					if o == t or o == e or not o.is_landable() or _flat_distance(o, e) > reach: continue
+					if o.object != null and is_instance_valid(o.object) and o.object != main.end_portal_instance:
+						o.object.queue_free()
+						o.object = null
+			return [t, e]
+	return []
+
+## 两块格子中心隔着多远（只算水平方向：格子会上下轻轻地晃，竖着的高度不算）
+func _flat_distance(a: Node3D, b: Node3D) -> float:
+	return Vector2(a.global_position.x, a.global_position.z).distance_to(Vector2(b.global_position.x, b.global_position.z))
 
 ## 排查用：暂停菜单开着的时候，把每一行（加减器里的箭头、档名各算一样）量一遍，看有没有出画面、互相重叠
 ##   call pad_adapter.gd debug_menu_layout
@@ -1414,8 +1770,99 @@ func debug_rules_check(stage: String) -> String:
 			else:
 				good.append("重来按钮：" + (retry.text if retry.visible else "没有（这一档不能重来）"))
 				if main.over_note.visible and main.over_note.text == "": bad.append("结算面板标题下的小字是空的")
+	# 右上角那一行（旗子、蜡烛、更鼓）压没压着别的
+	for problem in debug_hud_problems(): bad.append(problem)
 	if not bad.is_empty(): return "RESULT 规矩自检：没过，%s" % "；".join(bad)
 	return "RESULT 规矩自检：通过（%s；%s）" % [r.title, "；".join(good)]
+
+## 右上角那一行规矩（RuleHud.row_rect）有没有压着别的：连击的那一行、分数、关卡名、提示条、棋盘的格子。
+## 返回压着了的几条（一条都没有就是空的）。连击和提示条按它们最多能占到的地方算，现在没收鱼、没弹提示也算占着
+func debug_hud_problems() -> PackedStringArray:
+	var out: PackedStringArray = []
+	var main := get_node_or_null("/root/Main")
+	if main == null or main.rule_hud == null: return out
+	var row: Rect2 = main.rule_hud.row_rect()
+	if row.size.x <= 0.0: return out
+	row.position += main.rule_hud.global_position
+	var vp: Vector2 = main.get_viewport().get_visible_rect().size
+	if row.position.x < 0.0 or row.end.x > vp.x or row.end.y > vp.y:
+		out.append("右上角那一行超出画面了（%s，画面 %d×%d）" % [str(row), int(vp.x), int(vp.y)])
+	var combo: Control = main.combo_control
+	if combo != null:
+		var taken: Rect2 = combo.get_global_rect()
+		var units: Control = combo.get_node_or_null("UnitContainer")
+		if units != null: taken = taken.merge(units.get_global_rect())
+		if taken.intersects(row): out.append("右上角那一行（%s）压着连击的那一行（%s）" % [str(row), str(taken)])
+	var score: Control = main.get_node_or_null("CanvasLayer/Control/Control")
+	if score != null and score.get_global_rect().intersects(row): out.append("右上角那一行（%s）压着分数（%s）" % [str(row), str(score.get_global_rect())])
+	var name_rect: Rect2 = main.level_label.get_global_rect()
+	if row.position.y < name_rect.end.y + 8.0: out.append("右上角那一行（%s）压着关卡名（%s）" % [str(row), str(name_rect)])
+	if main.tutorial != null and main.tutorial.hint_label != null:
+		var hint_rect: Rect2 = main.tutorial.hint_label.get_global_rect()
+		if hint_rect.intersects(row): out.append("右上角那一行（%s）压着提示条（%s）" % [str(row), str(hint_rect)])
+	# 棋盘：每一格顶面的四个角落在画面上的哪儿（格子的高点就是它的原点那么高）。镜头会跟着主角左右挪，所以查的是现在的样子
+	var cam: Camera3D = main.camera_3d
+	var half: Vector2 = main.grid.tile_size * 0.5
+	var pad := row.grow(6.0)
+	var corners: Array[Vector3] = [Vector3(-half.x, 0.1, -half.y), Vector3(half.x, 0.1, -half.y), Vector3(half.x, 0.1, half.y), Vector3(-half.x, 0.1, half.y)]
+	var hit := 0
+	for tile in main.grid.tiles.values():
+		var c: Vector3 = tile.global_position
+		for corner in corners:
+			if pad.has_point(cam.unproject_position(c + corner)):
+				hit += 1
+				break
+	if hit > 0: out.append("右上角那一行（%s）压着棋盘（有 %d 格的顶角落在这一行里）" % [str(row), hit])
+	return out
+
+## 量具：右上角那一行离棋盘的格子还有几像素。镜头跟着主角左右挪，挪到左头、正中、右头各量一遍，报最小的那个数，
+## 顺带说是哪一格的哪个角。量的是格子现在的高度（架高的灰格比别的格子高）。量完镜头放回原处。
+## 这一行的宽窄看露面的有哪几样，所以简单和中等（只有更鼓）、困难（更鼓、旗子）、非常困难（三样）各量一遍；
+## 这一关不带更鼓就只量旗子、蜡烛那两种。哪一档跑都一样，跑一档就够。挑这一行的位置用，不在回归里
+func debug_hud_clearance() -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null or main.rule_hud == null: return "not in game"
+	var has_drum: bool = main.drum_total > 0.0
+	var combos: Array = [["简单、中等", has_drum, false, false], ["困难", has_drum, true, false], ["非常困难", has_drum, true, true]]
+	var cam: Camera3D = main.camera_3d
+	var was: float = cam.global_position.x
+	var half: Vector2 = main.grid.tile_size * 0.5
+	var corners: Array[Vector3] = [Vector3(-half.x, 0.1, -half.y), Vector3(half.x, 0.1, -half.y), Vector3(half.x, 0.1, half.y), Vector3(-half.x, 0.1, half.y)]
+	var out: Array[String] = []
+	var worst := 1e9
+	var where := ""
+	for combo in combos:
+		var row: Rect2 = main.rule_hud.row_rect(combo[1], combo[2], combo[3])
+		if row.size.x <= 0.0: continue
+		row.position += main.rule_hud.global_position
+		var best := 1e9
+		var found := ""
+		for shift in [-main.camera_slack, 0.0, main.camera_slack]:
+			cam.global_position.x = shift
+			cam.force_update_transform()
+			for tile in main.grid.tiles.values():
+				var c: Vector3 = tile.global_position
+				var cell: Vector2 = main.grid.world_to_grid_position(c)
+				for corner in corners:
+					var p: Vector2 = cam.unproject_position(c + corner)
+					var nearest := Vector2(clampf(p.x, row.position.x, row.end.x), clampf(p.y, row.position.y, row.end.y))
+					var dist := p.distance_to(nearest)
+					if dist < best:
+						best = dist
+						found = "格子 (%.1f, %.1f) 高 %.1f 的一个角落在 (%.0f, %.0f)，镜头在 %.1f" % [cell.x, cell.y, c.y, p.x, p.y, shift]
+		out.append("%s：这一行 x %.0f 到 %.0f、y %.0f 到 %.0f，离最近的格子角 %.0f 像素" % [combo[0], row.position.x, row.end.x, row.position.y, row.end.y, best])
+		if best < worst:
+			worst = best
+			where = "%s的时侯%s" % [combo[0], found]
+	cam.global_position.x = was
+	cam.force_update_transform()
+	return "CLEARANCE 第 %d 关（%s）：%s。离得最近的是：%s" % [main.current_level_index + 1, "带更鼓" if has_drum else "不带更鼓", "；".join(out), where]
+
+## 给 drive 的步骤文件用：RESULT 一行，压着了列出是哪几条
+func debug_hud_check() -> String:
+	var problems := debug_hud_problems()
+	if problems.is_empty(): return "RESULT 右上角那一行：没压着别的"
+	return "RESULT 右上角那一行：没过，%s" % "；".join(problems)
 
 ## 排查用：往 (x, y) 那一格放一盏手里的灯（格子坐标，debug_deal 画出来的那张字符画用的是同一套坐标）
 func debug_place(x: int, y: int) -> String:
@@ -1485,14 +1932,20 @@ func _autoplay_step(delta: float) -> void:
 	var tile: Tile = null
 	var route_tile := false
 	if _auto_mode == 1 and not main.current_deal.is_empty():
-		var route: Array = main.current_deal.route
-		# 路线上还有东西的下一格就是下一跳（被水车卷走的灯那一格跳过去不踩）
+		var route: Array = _follow_line(main)
+		var authored: bool = main.current_deal.has("authored")
+		# 路线上还有东西的下一格就是下一跳（被水车卷走的灯那一格跳过去不踩）；
+		# 谜题关照着解法一格一格走（空格、走过的格子也踩）。道具的效果还在演的时侯（捞网）等它演完
 		while _auto_route_i < route.size():
 			var t: Tile = main.tile_at_cell(route[_auto_route_i])
-			if t != null and t.object != null:
+			if t != null and (authored or t.object != null):
 				tile = t
 				break
 			_auto_route_i += 1
+		if tile != null and authored and main.item_busy:
+			tile = null
+			_auto_wait = 0.3
+			return
 		if tile != null:
 			route_tile = true
 			_auto_route_i += 1
@@ -1506,6 +1959,7 @@ func _autoplay_step(delta: float) -> void:
 				tile = null
 	if tile == null:
 		var sim := _live_sim(main)
+		sim.bot = _auto_bot
 		var placed := sim.placed
 		var cell := sim.next_move()
 		# 机器人放了一盏手里的灯（见 BoardSim._best_placement）：照它挑的那一格在真棋盘上放。放灯不算跳，这一拍只放灯
@@ -1584,15 +2038,18 @@ func _autoplay_finish(why: String) -> void:
 	_auto_report["night_left"] = snappedf(main.night_left, 0.1) if main.night_on else -1.0
 	print("AUTOPLAY_RESULT " + JSON.stringify(_auto_report))
 
-## 把现在的局面整理成 BoardSim 认的样子（贪心机器人靠它想下一跳）。钓竿、捞网、蒸笼这几种它不会用，
-## 就当成了差不多的别的东西：都只是估个下限，不求准
+## 把现在的局面整理成 BoardSim 认的样子（贪心机器人靠它想下一跳）。棋盘上每样东西都按它真有的效果认（_kind_of）
 func _live_sim(main: Node) -> BoardSim:
 	var sim := BoardSim.new()
 	var board: Dictionary = main.current_board()
 	sim.cells = {}
 	for cell in board.cells:
 		var t: Tile = main.tile_at_cell(cell)
-		sim.cells[cell] = BoardGen.BLOCKED if (t != null and t.is_broken()) else board.cells[cell]
+		sim.cells[cell] = board.cells[cell]
+		# 碎着的脆格落不了脚（长回来了下一拍自然就又能落脚了；谜题关里断了不长回的一直是碎的）
+		if t != null and t.is_broken(): sim.broken[cell] = true
+	var level: LevelResource = main.current_level
+	if level != null and not level.brittle_regrows: sim.crumble_stays_broken = true
 	sim.portal = board.portal
 	sim.pos = board.start
 	sim.rp = main.deal_options(1).reach
@@ -1601,6 +2058,7 @@ func _live_sim(main: Node) -> BoardSim:
 	sim.shoe = main.level_reach_bonus
 	sim.dash = main.temporary_mov_distance
 	sim.shields = main.shields
+	sim.keep_combo = main.keep_combo
 	sim.need = main.fish_before_end_portal
 	sim.got = main.current_fish_count
 	sim.portal_free = main.ruleset != null and main.ruleset.portal_free
@@ -1612,6 +2070,13 @@ func _live_sim(main: Node) -> BoardSim:
 	sim.wind_bonus = main.ruleset.wind_bonus if main.ruleset != null else 0.0
 	sim.wind_penalty = main.ruleset.wind_penalty if main.ruleset != null else 0.0
 	sim.max_moves = main.max_moves_left
+	# 关卡的规矩"追影"：机器人也看得见影子，不往它身上撞（BoardSim._avoid_shadow）。时间是真棋盘上的
+	sim.shadow_pace = main.shadow_pace
+	sim.shadow_delay = main.shadow_delay
+	sim.shadow_path = main.shadow_path
+	sim.shadow_at = main.shadow_at
+	sim.think = _auto_pace
+	sim.now = main.shadow_clock
 	var last: Tile = main.grid.get_tile(main.grid.world_to_grid_position(main.character.last_position))
 	sim.back = main.to_cell(last.global_position) if last else Vector2i(-99, -99)
 	for cell in board.cells:
@@ -1629,14 +2094,305 @@ func _kind_of(fish: Fish) -> int:
 		return BoardGen.Thing.BIG if fish.resource.score > 1.0 else BoardGen.Thing.LAMP
 	match fish.resource.effect:
 		ObjectResource.ObjectEffect.TemporaryMoveDistance: return BoardGen.Thing.UMBRELLA
-		ObjectResource.ObjectEffect.ReachUp: return BoardGen.Thing.SHOE
-		ObjectResource.ObjectEffect.RegainMovesLeft: return BoardSim.HEART     # 蒸笼：步数 +1
+		ObjectResource.ObjectEffect.KeepCombo, ObjectResource.ObjectEffect.ReachUp: return BoardGen.Thing.SHOE
 		ObjectResource.ObjectEffect.GainCombo: return BoardGen.Thing.LOTUS
 		ObjectResource.ObjectEffect.Shield: return BoardGen.Thing.HAT
 		ObjectResource.ObjectEffect.AddMoves: return BoardGen.Thing.BOX
-		ObjectResource.ObjectEffect.CollectNear, ObjectResource.ObjectEffect.CollectFarestFishes: return BoardGen.Thing.WHEEL
-		ObjectResource.ObjectEffect.RegainMovesLeft: return BoardGen.Thing.BOX
+		ObjectResource.ObjectEffect.CollectNear: return BoardGen.Thing.WHEEL
+		ObjectResource.ObjectEffect.CollectFarestFishes: return BoardGen.Thing.CANE
+		ObjectResource.ObjectEffect.AttractFishes: return BoardGen.Thing.NET
+		ObjectResource.ObjectEffect.OpenWalls: return BoardGen.Thing.COIN
+		ObjectResource.ObjectEffect.RegainMovesLeft: return BoardSim.HEART     # 蒸笼：步数 +1
 	return BoardGen.Thing.COIN
+
+# ================================================================ 谜题关：道具的效果在真棋盘上对不对
+## 给 drive 的步骤文件用（tools/playtest/steps_puzzles.txt）。坐标都是字符画的（列、行），这儿换成棋盘上的格子。
+##   call pad_adapter.gd debug_puzzle_check start              这一关摆得对不对：画了几件棋盘上就有几件、步数按关卡给、水车要几盏
+##   call pad_adapter.gd debug_puzzle_mark                     记下现在的连击、步数、盾
+##   call pad_adapter.gd debug_puzzle_check hat                踩了空格以后盾少了一个，连击、步数都没因为踩空少（斗笠）。
+##                                                                记下以后到踩空以前又踩着收的灯照算：一盏连击 +1、不花步
+##   call pad_adapter.gd debug_puzzle_check shoe 2             踩了 2 下空格以后连击没因为踩空少，步数正好少 2（草鞋）
+##   call pad_adapter.gd debug_puzzle_check at 11,0            主角站在字符画的这一格上（纸伞跳过了水面）
+##   call pad_adapter.gd debug_puzzle_check oneway 4,0|5,0     这几块脆格碎了，等了以后也没长回来
+##   call pad_adapter.gd debug_puzzle_check wheel 5            水车卷过：收到 5 盏
+##   call pad_adapter.gd debug_puzzle_scene coin               在第 9 关（有障碍的图）上摆一个试道具的小局面：coin、coin_post、cane、net
+##   call pad_adapter.gd debug_puzzle_hop 3 1                  主角跳到这一格。跳以前先按离线的规矩（BoardSim，求解器用的那一套）
+##                                                                算出"落了这一步以后"的局面记下来
+##   call pad_adapter.gd debug_puzzle_check match              落地以后（等它演完）比对：棋盘上每格的东西、连击、步数、盾、墙开没开，
+##                                                                真游戏和离线算的一样才对。不一样就是两边的规矩走岔了
+
+var _pz_mark := {}
+var _pz_predict: BoardSim = null
+var _pz_before: BoardSim = null
+
+func _pz_shift(main: Node) -> Vector2i:
+	return main._map_shift(main.current_level, main.current_board())
+
+func _pz_cell(main: Node, x: int, y: int) -> Vector2i:
+	return Vector2i(x, y) + _pz_shift(main)
+
+## 棋盘上的格子坐标写回字符画的（打印用）
+func _pz_name(main: Node, c: Vector2i) -> String:
+	var m := c - _pz_shift(main)
+	return "(%d,%d)" % [m.x, m.y]
+
+## 排查用：字符画的坐标换到棋盘上对不对、画的东西摆上了没有
+func debug_puzzle_cells() -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var board: Dictionary = main.current_board()
+	var shift: Vector2i = main._map_shift(main.current_level, board)
+	var drawn := BoardGen.parse_map(main.current_level.map)
+	var fishes: Array[String] = []
+	for n in main.get_children():
+		if n is Fish: fishes.append(str(main.to_cell(n.global_position)))
+	var with_object: Array[String] = []
+	for t in main.grid.tiles.values():
+		if t.object != null: with_object.append(str(main.to_cell(t.global_position)))
+	var where: Array[String] = []
+	for c in drawn.things:
+		var cell: Vector2i = c + shift
+		where.append("%s→%s%s" % [str(c), str(cell), "" if main.tile_at_cell(cell) != null else "（没有这一格）"])
+	return "第 %d 关 puzzle=%s：棋盘坐标的起点 %s，要挪 %s；棋盘 %d 格；画了 %d 件：%s；场上的灯/道具节点 %d 个，在 %s；格子上登记着东西的 %d 个，在 %s" % [
+		main.current_level_index + 1, str(main.current_level.puzzle), str(board.start), str(shift), main.grid.tiles.size(),
+		drawn.things.size(), " ".join(where), fishes.size(), " ".join(fishes), with_object.size(), " ".join(with_object)]
+
+## 把一样东西摆到字符画的某一格上。字母同 BoardGen.MAP_THINGS（o 灯、U 纸伞……），T 是木桩上的灯（格子得是障碍）
+func debug_puzzle_place(letter: String, x: int, y: int) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var kind: int = BoardGen.MAP_THINGS.get(letter, BoardGen.Thing.LAMP)
+	var t: Tile = main.tile_at_cell(_pz_cell(main, x, y))
+	if t == null: return "没有 (%d, %d) 这一格" % [x, y]
+	if t.object != null: return "(%d, %d) 上已经有东西了" % [x, y]
+	if letter == "T" and not t.is_blocked(): return "(%d, %d) 不是障碍，摆不成木桩上的灯" % [x, y]
+	var res: ObjectResource = main._thing_resources.get(kind)
+	if res == null: return "不认识 %s" % letter
+	main._place_thing(t, res, null)
+	main.update_tiles_color()
+	return "OK 把 %s 摆到了 (%d, %d)" % [letter, x, y]
+
+## 把主角放到字符画的某一格上（不跳，直接站过去）
+func debug_puzzle_stand(x: int, y: int) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var t: Tile = main.tile_at_cell(_pz_cell(main, x, y))
+	if t == null: return "没有 (%d, %d) 这一格" % [x, y]
+	main.character.set_tile(t)
+	main.update_tiles_color()
+	return "OK 主角站到了 (%d, %d)" % [x, y]
+
+## 摆一个试道具的小局面：先把棋盘上的东西全清掉，主角站到 (3,0)，连击、盾清零，步数给满。
+## 要在有障碍的图上用（第 9 关 巷陌：x=4 和 x=8 两列是障碍）
+func debug_puzzle_scene(scene: String) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var portal: Node3D = main.end_portal_instance
+	var cleared := 0
+	for t in main.grid.tiles.values():
+		if t.object == null or t.object == portal or not is_instance_valid(t.object): continue
+		t.object.queue_free()
+		t.object = null
+		cleared += 1
+	main.reset_combo()
+	main.shields = 0
+	main.keep_combo = false
+	main.item_busy = false
+	main.moves_left = main.max_moves_left
+	main.update_moves_left()
+	debug_puzzle_stand(3, 0)
+	var said: Array[String] = []
+	match scene:
+		"coin":
+			said.append(debug_puzzle_place("C", 3, 1))
+		"coin_post":
+			said.append(debug_puzzle_place("T", 4, 1))
+			said.append(debug_puzzle_place("C", 3, 1))
+		"cane":
+			for at in [[2, 0], [1, 1], [10, 3]]: said.append(debug_puzzle_place("o", at[0], at[1]))
+			said.append(debug_puzzle_place("T", 8, 4))
+			said.append(debug_puzzle_place("A", 3, 1))
+		"net":
+			for at in [[6, 0], [7, 0], [6, 1], [7, 2]]: said.append(debug_puzzle_place("o", at[0], at[1]))
+			said.append(debug_puzzle_place("N", 3, 1))
+		_:
+			return "不认识的小局面 %s（coin、coin_post、cane、net）" % scene
+	main.update_tiles_color()
+	return "OK 小局面 %s：清掉了 %d 件东西，主角在 (3,0)，步数 %d；%s" % [scene, cleared, main.moves_left, "；".join(said)]
+
+## 记下现在的连击、步数、盾（给 debug_puzzle_check hat / shoe 比）
+func debug_puzzle_mark() -> String:
+	return debug_puzzle_check("mark")
+
+## 主角跳到字符画的某一格上。跳以前先按离线的规矩算出落地以后的局面（_pz_predict）。
+## 跳的正好是解法里的下一格时，接着用 debug_twist 4 往下跳就从它后面一格起
+func debug_puzzle_hop(x: int, y: int) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var t: Tile = main.tile_at_cell(_pz_cell(main, x, y))
+	if t == null: return "没有 (%d, %d) 这一格" % [x, y]
+	if main.character.is_jumping: return "busy: still jumping"
+	var cell: Vector2i = main.to_cell(t.global_position)
+	_pz_before = _live_sim(main)
+	_pz_predict = _live_sim(main)
+	_pz_predict.shadow_pace = 0.0            # 影子和更鼓按真时间走，离线这儿不算
+	_pz_predict.drum = 0.0
+	_pz_predict.land(cell)
+	var line: Array = _follow_line(main)
+	if _route_level != main.current_level_index:
+		_route_level = main.current_level_index
+		_hop_route_i = 0
+	for i in range(_hop_route_i, line.size()):
+		if main.tile_at_cell(line[i]) == t:
+			_hop_route_i = i + 1
+			break
+	main.character.move_to(t)
+	return "OK 跳向 (%d, %d)；离线算的落地以后：连击 %.0f，步数 %d，盾 %d，收到 %d/%d 盏" % [x, y, _pz_predict.combo, _pz_predict.moves,
+		_pz_predict.shields, _pz_predict.got, _pz_predict.need]
+
+func _pz_brief(main: Node) -> String:
+	return "第 %d 关，主角在 %s，连击 %.0f，步数 %d，盾 %d，草鞋 %s，收到 %d/%d 盏" % [main.current_level_index + 1,
+		main.to_cell(main.character.target_tile.global_position), main.combo, main.moves_left, main.shields, "穿着" if main.keep_combo else "没穿",
+		main.current_fish_count, main.fish_before_end_portal]
+
+func debug_puzzle_state() -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	return _pz_brief(main)
+
+## 给"不动脑必输"的检查用（tools/playtest/puzzle_bots_v100.sh）：收起结算面板、清掉"没守住"，从第 n 关从头开始
+func debug_puzzle_restart(n: int) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	main.final_score_control.set_visible(false)
+	main.twist_failed = false
+	main.level_retries = 0
+	return debug_goto_level(n)
+
+## 真游戏里落地以后的局面和离线算的（debug_puzzle_hop）比一比
+func _pz_match(main: Node) -> Array[String]:
+	var bad: Array[String] = []
+	if _pz_predict == null or _pz_before == null:
+		bad.append("还没用 debug_puzzle_hop 跳过")
+		return bad
+	if main.character.is_jumping: bad.append("主角还在跳，等落了地再比")
+	if main.item_busy: bad.append("道具的效果还在演，等它演完再比")
+	var live := _live_sim(main)
+	for c in _pz_predict.things:
+		if not live.things.has(c): bad.append("%s 离线算着还有东西，真游戏里没了" % _pz_name(main, c))
+		elif live.things[c] != _pz_predict.things[c]: bad.append("%s 上真游戏是 %d 号、离线是 %d 号" % [_pz_name(main, c), live.things[c], _pz_predict.things[c]])
+	for c in live.things:
+		if not _pz_predict.things.has(c): bad.append("%s 真游戏里有东西，离线算着没有" % _pz_name(main, c))
+	if live.combo != _pz_predict.combo: bad.append("连击：真游戏 %.0f，离线 %.0f" % [live.combo, _pz_predict.combo])
+	if live.moves != _pz_predict.moves: bad.append("步数：真游戏 %d，离线 %d" % [live.moves, _pz_predict.moves])
+	if live.shields != _pz_predict.shields: bad.append("盾：真游戏 %d，离线 %d" % [live.shields, _pz_predict.shields])
+	if live.keep_combo != _pz_predict.keep_combo: bad.append("草鞋：真游戏 %s，离线 %s" % ["穿着" if live.keep_combo else "没穿", "穿着" if _pz_predict.keep_combo else "没穿"])
+	if live.got != _pz_predict.got: bad.append("收到：真游戏 %d 盏，离线 %d 盏" % [live.got, _pz_predict.got])
+	for c in _pz_predict.cells:
+		if live.cells.get(c, -99) != _pz_predict.cells[c]:
+			bad.append("格子 %s：真游戏是 %d 号格子，离线是 %d 号" % [_pz_name(main, c), live.cells.get(c, -99), _pz_predict.cells[c]])
+	return bad
+
+## 这一步离线算着发生了什么（打出来给人看）：收走、挪动了哪些灯，开了哪几块墙
+func _pz_what(main: Node) -> String:
+	var parts: Array[String] = []
+	var gone: Array[String] = []        # 原来那格上的灯没了
+	var arrived: Array[String] = []     # 别的格子上多出来的灯
+	for c in _pz_before.things:
+		if BoardGen.LAMP_THINGS.has(_pz_before.things[c]) and not _pz_predict.things.has(c): gone.append(_pz_name(main, c))
+	for c in _pz_predict.things:
+		if BoardGen.LAMP_THINGS.has(_pz_predict.things[c]) and not _pz_before.things.has(c): arrived.append(_pz_name(main, c))
+	if not arrived.is_empty(): parts.append("灯挪到了 %s" % "、".join(arrived))
+	if not gone.is_empty() and arrived.is_empty(): parts.append("收走了 %s" % "、".join(gone))
+	if not _pz_predict.opened.is_empty():
+		var opened: Array[String] = []
+		for c in _pz_predict.opened: opened.append(_pz_name(main, c))
+		parts.append("开了墙 %s" % "、".join(opened))
+	return "；".join(parts) if not parts.is_empty() else "什么都没变"
+
+func debug_puzzle_check(stage: String, expect = "") -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 谜题关（%s）：没过，不在游戏里" % stage
+	var level: LevelResource = main.current_level
+	expect = str(expect)                       # 遥控传进来的数字会变成 int，统一成字
+	var bad: Array[String] = []
+	var good: Array[String] = []
+	match stage:
+		"start":
+			if level == null or not level.puzzle:
+				bad.append("这一关不是谜题关")
+			else:
+				var drawn := BoardGen.parse_map(level.map)
+				var on_board := 0
+				for t in main.grid.tiles.values():
+					if t.object != null and is_instance_valid(t.object) and t.object != main.end_portal_instance: on_board += 1
+				if on_board != drawn.things.size(): bad.append("字符画上画了 %d 件东西，棋盘上是 %d 件" % [drawn.things.size(), on_board])
+				var want: int = maxi(level.max_moves_left + mini(main.ruleset.moves_add, 2), 1)
+				if main.moves_left != want or main.max_moves_left != want: bad.append("步数该按关卡给 %d，现在是 %d（上限 %d）" % [want, main.moves_left, main.max_moves_left])
+				var lamps := 0
+				for c in drawn.things:
+					if BoardGen.LAMP_THINGS.has(drawn.things[c]): lamps += 1
+				if main.fish_before_end_portal != lamps: bad.append("水车该收 %d 盏，现在是 %d 盏" % [lamps, main.fish_before_end_portal])
+				# 谜题关不带手里的灯（它放在空格上连击不断，会把道具的锁顶掉）
+				if main.held_lamps != 0: bad.append("谜题关不该带手里的灯，现在有 %d 盏" % main.held_lamps)
+				# 风向：有风向这条规矩的档照关卡定的刮；没有这条规矩的档必须是零。留着一个风向的话，顺风逆风的加减会悄悄生效
+				# （reach_toward 只看风向是不是零），离线求解器却按无风算。2026-11-28 简单、中等档的谜题关就这么多跳过半格
+				var want_wind: Vector2i = level.wind if (main.ruleset != null and main.ruleset.wind) else Vector2i.ZERO
+				if main.wind_dir != want_wind:
+					bad.append("风向该是 %s，现在是 %s（这一档%s风向这条规矩）" % [str(want_wind), str(main.wind_dir), "有" if want_wind != Vector2i.ZERO else "没有"])
+				var broken_tiles := 0
+				for t in main.grid.tiles.values():
+					if t.tile_type == Tile.TileType.CRUMBLE and t.regrows != level.brittle_regrows: broken_tiles += 1
+				if broken_tiles > 0: bad.append("有 %d 块脆格长不长回设反了（这一关%s）" % [broken_tiles, "该长回来" if level.brittle_regrows else "不该长回来"])
+				good.append("画了 %d 件（灯 %d 盏），步数 %d，脆格%s" % [drawn.things.size(), lamps, main.moves_left, "长了回来" if level.brittle_regrows else "断了不长回"])
+		"mark":
+			_pz_mark = {"combo": main.combo, "moves": main.moves_left, "shields": main.shields, "fish": main.current_fish_count}
+			return "OK 记下了：" + _pz_brief(main)
+		"hat", "shoe":
+			# 记下以后到踩空以前，路上又踩着收的灯照算（一盏连击 +1、不花步）：要比的是踩空有没有把连击清掉、把步扣了
+			var spent := int(float(expect)) if expect != "" else 0          # shoe：踩了几下空格
+			if _pz_mark.is_empty(): bad.append("还没记（先调 debug_puzzle_mark）")
+			else:
+				var was := float(_pz_mark.combo)
+				var gained: int = main.current_fish_count - int(_pz_mark.fish)
+				var moves_now := int(_pz_mark.moves) - spent
+				if stage == "hat":
+					if main.shields != int(_pz_mark.shields) - 1: bad.append("盾该少一个：%d → %d" % [int(_pz_mark.shields), main.shields])
+				elif not main.keep_combo: bad.append("没穿上草鞋")
+				if main.combo != was + gained:
+					bad.append("踩了 %d 下空格连击掉了：记下时 %.0f，后来又收了 %d 盏，该是 %.0f，现在是 %.0f" % [spent, was, gained, was + gained, main.combo])
+				if main.moves_left != moves_now: bad.append("踩了 %d 下空格步数该是 %d，现在是 %d" % [spent, moves_now, main.moves_left])
+				if main.combo == was + gained and main.moves_left == moves_now:
+					good.append("%s：踩了 %d 下空格，连击 %.0f（记下时 %.0f，后来又收了 %d 盏），步数 %d" % ["斗笠挡了一下" if stage == "hat" else "草鞋", spent, main.combo, was, gained, main.moves_left])
+		"at":
+			if expect == "": bad.append("没说该站在哪一格")
+			else:
+				var p := expect.split(",")
+				var want: Vector2i = _pz_cell(main, int(p[0]), int(p[1]))
+				var here: Vector2i = main.to_cell(main.character.target_tile.global_position)
+				if here != want: bad.append("主角该在 %s，在 %s" % [expect, _pz_name(main, here)])
+				else: good.append("主角站在 %s" % expect)
+		"oneway":
+			if expect == "": bad.append("没说是哪几格")
+			else:
+				for item in expect.split("|"):
+					var p := item.split(",")
+					var t: Tile = main.tile_at_cell(_pz_cell(main, int(p[0]), int(p[1])))
+					if t == null: bad.append("没有 %s 这一格" % item)
+					elif not t.is_broken(): bad.append("%s 没碎" % item)
+					elif t.is_landable(): bad.append("%s 碎了却还能落上去" % item)
+					elif t.regrows: bad.append("%s 还会长回来（这一关不该长）" % item)
+					else: good.append("%s 碎了，没长回来" % item)
+		"wheel":
+			var want := int(float(expect)) if expect != "" else -1
+			if main.current_fish_count != want: bad.append("水车卷过以后该收到 %d 盏，现在是 %d 盏" % [want, main.current_fish_count])
+			else: good.append("水车卷过：收到 %d 盏" % main.current_fish_count)
+			if main.item_busy: bad.append("效果还在演")
+		"match":
+			bad = _pz_match(main)
+			if bad.is_empty(): good.append("和离线算的一模一样：%s" % _pz_what(main))
+	if not bad.is_empty(): return "RESULT 谜题关（%s）：没过，%s" % [stage, "；".join(bad)]
+	return "RESULT 谜题关（%s）：通过（%s）" % [stage, "；".join(good)]
 
 # ================================================================ 录像 / 开场动画
 ## 把画面按真实时间存下来（每秒 fps 张），事后拼成视频看。按时间而不按帧数：游戏刚启动的那一两秒帧率不满 60，

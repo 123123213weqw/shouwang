@@ -6,7 +6,12 @@
 script = ExtResource("1_lr")
 level_name = "碑林"
 chapter = 2
-map = Array[String](["S..c...c..P", "...c...c..."])
+map = Array[String](["  E", "Sooooo..", "       .", " ", "       o", "       P"])
 base_color = Color(0.70, 0.45, 0.16, 1)
-fish_before_end_portal = 8
-starting_credits = 7
+fish_before_end_portal = 0
+starting_credits = 6
+puzzle = true
+max_moves_left = 4
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 0), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(7, 1), Vector2i(7, 2), Vector2i(7, 4), Vector2i(7, 5)])
+wind = Vector2i(0, 1)

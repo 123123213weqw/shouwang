@@ -99,5 +99,7 @@ errs=$(grep -c 'SCRIPT ERROR' "$LOG"); others=$(grep -c '^ERROR' "$LOG")
 [ "$errs" = 0 ] && [ "$others" = 0 ] || { echo "[没过] 日志里有报错"; fail=1; }
 grep -a -q -E "RESULT [^：]*：没过|^\[没过\]" "$OUT" && { echo "[没过] 有一步的检查没过："; grep -a -E "RESULT [^：]*：没过|^\[没过\]" "$OUT" | sort | uniq -c | head -n 6; fail=1; }
 grep -a -q "^不认识的步骤" "$OUT" && { echo "[没过] 步骤文件里有不认识的步骤"; fail=1; }
+# 有一步没调成（函数名写错、参数不对）：游戏回的是 ERR 开头的一行。不查的话这一步等于没跑，整轮却报通过
+grep -a -q "^ERR " "$OUT" && { echo "[没过] 有一步没调成（函数不存在、参数不对）："; grep -a "^ERR " "$OUT" | sort | uniq -c | head -n 6; fail=1; }
 [ "$fail" = 0 ] && echo "RESULT 界面操作（$P）：通过" || echo "RESULT 界面操作（$P）：没过"
 exit $fail

@@ -33,6 +33,7 @@ const SPRING_DIM_COLOR := Color(0.30, 0.44, 0.38)
 @export var tile_type: TileType = TileType.NORMAL
 @export var spring_gain := 2
 @export var regrow_delay := 2.5
+@export var regrows := true           # 碎了长不长得回来。谜题关里是假的：过去就断，才是真的单向门（main.load_level 按关卡设）
 var spring_used := false
 var broken_until := -1.0
 
@@ -76,6 +77,8 @@ func _process(delta):
 
 	if is_broken() and main.get_time() >= broken_until:
 		broken_until = -1.0
+		# 长回来了：说一声，够不够得着要重算（不然它一直挂着"不能跳"），顺带再看一眼这一关还走不走得了
+		main.tile_regrown(self)
 	# 碎掉的脆格沉到水面以下；障碍比别的格子高出一截，看上去就是不能踩的东西
 	var rest_height := pos_y - (0.9 if is_broken() else 0.0) + (0.8 if is_blocked() else 0.0)
 
@@ -119,7 +122,7 @@ func use_spring() -> int:
 
 func break_tile():
 	if tile_type == TileType.CRUMBLE:
-		broken_until = main.get_time() + regrow_delay
+		broken_until = main.get_time() + (regrow_delay if regrows else 1.0e18)
 
 func get_color() -> Color:
 	if is_blocked(): return BLOCKED_COLOR

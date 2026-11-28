@@ -14,3 +14,5 @@ retry_max = 0
 portal_free = true
 spring_add = 0
 hold_lamps = 2
+twist_time_mul = 1.0
+twist_chase_mul = 1.0

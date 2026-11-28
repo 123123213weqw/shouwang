@@ -33,8 +33,17 @@ static func params(n: int) -> Dictionary:
 
 ## 把字符画解析成 {cells, portal, start}。一行一个字符串，x 向右、z 向下：
 ##   . 普通格   空格 水   S 起点   P 终点传送门   c 脆格   x 障碍   s 补给格
+## 谜题关把灯和道具直接画在字符画上，一格一件（tools/gen_campaign.py）。o 是灯，大写的是道具，b 是脆格上的灯。
+## 谜题关不经过生成器：难在哪里、要动哪根脑子，都是画的时候就定好的，由 tools/puzzle_solver.gd 核对
+const MAP_THINGS := {
+	"o": Thing.LAMP, "O": Thing.BIG,
+	"U": Thing.UMBRELLA, "L": Thing.LOTUS, "E": Thing.SHOE, "H": Thing.HAT, "B": Thing.BOX,
+	"A": Thing.CANE, "N": Thing.NET, "W": Thing.WHEEL, "C": Thing.COIN,
+}
+
 static func parse_map(rows: Array[String]) -> Dictionary:
 	var cells: Dictionary = {}
+	var things: Dictionary = {}      # 格子 → 放在上面的东西（只有谜题关的字符画里有）
 	var portal := Vector2i.ZERO
 	var start := Vector2i(-1, -1)
 	for z in rows.size():
@@ -46,6 +55,14 @@ static func parse_map(rows: Array[String]) -> Dictionary:
 				"c": cells[cell] = CRUMBLE
 				"x": cells[cell] = BLOCKED
 				"s": cells[cell] = SPRING
+				# 木桩上的灯：格子是障碍，落不了脚，上面搁着一盏灯
+				"T":
+					cells[cell] = BLOCKED
+					things[cell] = Thing.LAMP
+				# 脆格上的灯（断桥的桥面是灯，踩上去不算踩空）
+				"b":
+					cells[cell] = CRUMBLE
+					things[cell] = Thing.LAMP
 				"P":
 					cells[cell] = NORMAL
 					portal = cell
@@ -53,7 +70,54 @@ static func parse_map(rows: Array[String]) -> Dictionary:
 					cells[cell] = NORMAL
 					start = cell
 				" ": pass
-	return {"cells": cells, "portal": portal, "start": start}
+				_:
+					if MAP_THINGS.has(row[x]):
+						cells[cell] = NORMAL
+						things[cell] = MAP_THINGS[row[x]]
+	return {"cells": cells, "portal": portal, "start": start, "things": things}
+
+## 谜题关的图画回字符画（和 tools/gen_campaign.py 里写的一个样子：S 起点、P 水车、o 灯、T 木桩上的灯、b 脆格上的灯、大写的是道具）
+static func drawn_ascii(board: Dictionary) -> String:
+	var letters := {}
+	for ch in MAP_THINGS:
+		letters[MAP_THINGS[ch]] = ch
+	letters[Thing.BIG] = "O"
+	var lo := Vector2i(9999, 9999)
+	var hi := Vector2i(-9999, -9999)
+	for k in board.cells:
+		lo = Vector2i(mini(lo.x, k.x), mini(lo.y, k.y))
+		hi = Vector2i(maxi(hi.x, k.x), maxi(hi.y, k.y))
+	var lines: Array[String] = []
+	for y in range(lo.y, hi.y + 1):
+		var line := ""
+		for x in range(lo.x, hi.x + 1):
+			var cell := Vector2i(x, y)
+			if not board.cells.has(cell):
+				line += " "
+			elif board.things.has(cell):
+				if board.things[cell] == Thing.LAMP and board.cells[cell] == BLOCKED: line += "T"
+				elif board.things[cell] == Thing.LAMP and board.cells[cell] == CRUMBLE: line += "b"
+				else: line += letters.get(board.things[cell], "?")
+			elif cell == board.start:
+				line += "S"
+			elif cell == board.portal:
+				line += "P"
+			else:
+				match board.cells[cell]:
+					CRUMBLE: line += "c"
+					BLOCKED: line += "x"
+					SPRING: line += "s"
+					_: line += "."
+		lines.append(line)
+	return "\n".join(lines)
+
+## 谜题关摆好的那一局：灯和道具就是关卡画在字符画上的那些（parse_map 的 things），不生成。
+## 没有现成的 route（哪条路走得通由玩家自己找）；lamps 是水车要几盏。求解器算出来的解法另存在关卡里（LevelResource.solution）
+static func authored_deal(board: Dictionary) -> Dictionary:
+	var lamps := 0
+	for t in board.things:
+		if LAMP_THINGS.has(board.things[t]): lamps += 1
+	return {"route": [], "kinds": [], "lamps": lamps, "extras": [], "things": (board.things as Dictionary).duplicate(), "authored": true}
 
 
 ## 无尽模式第 n 关（从 0 数起）的一张随机棋盘。rng 是随机数来源，固定它就能复现。
@@ -268,15 +332,20 @@ static func shuffled(arr: Array, rng: RandomNumberGenerator) -> void:
 ##   items   路线上摆几件道具，其中 gates 件的后面紧跟着一道"只有靠它才过得了去"的沟
 
 ## 路线上的东西。main.gd 按这个编号挑对应的资源
-enum Thing { LAMP, BIG, LOTUS, UMBRELLA, SHOE, HAT, BOX, WHEEL, COIN }
+## 钓竿、捞网（CANE、NET）生成器不摆：它们会把别处的灯收走、挪动，生成器保证不了它那条路线还走得通。
+## 谜题关把它们直接画在字符画上（MAP_THINGS），由求解器核对
+enum Thing { LAMP, BIG, LOTUS, UMBRELLA, SHOE, HAT, BOX, WHEEL, COIN, CANE, NET }
 
 const LAMP_THINGS := [Thing.LAMP, Thing.BIG]
-const GATE_THINGS := [Thing.UMBRELLA, Thing.SHOE, Thing.LOTUS]     # 靠它才过得了后面那道沟的
+const GATE_THINGS := [Thing.UMBRELLA, Thing.LOTUS]     # 靠它才过得了后面那道沟的。草鞋以前也在（那时它加距离），现在是"踩空不清连击"，不加了
 const PLAIN_THINGS := [Thing.HAT, Thing.BOX, Thing.WHEEL, Thing.COIN]
 const CALM_THINGS := [Thing.HAT, Thing.BOX, Thing.COIN]            # 拿了不会搅乱棋盘的道具（水车会把近处的灯卷走）
 
-const SHOE_REACH := 0.5          # 草鞋：之后每一跳加这么远
 const UMBRELLA_DASH := 3.0       # 纸伞：拿到之后的下一跳加这么远
+const CANE_TAKE := 2             # 钓竿：收走最远的几盏灯
+const NET_PULLS := 2             # 捞网：所有河灯朝主角挪几回，一回一格
+const WHEEL_RANGE := 2.0         # 水车：卷走身边几格内的灯
+const COIN_RANGE := 2.0          # 铜钱：身边几格内的空障碍让开
 const LOTUS_COMBO := 3.0         # 莲蓬：连击加这么多
 const REACH_PAD := 0.1           # main.gd 算跳跃距离时多留的余量
 const REACH_MARGIN := 0.02       # 摆棋时每一跳还得比"能跳多远"短这么多：游戏里是用浮点数比大小的，不能贴着边
@@ -291,9 +360,11 @@ static var last_fail := ""
 ## 按一套难度（Ruleset）的规矩改摆法：贴极限、绕路、道具件数的加减；有风向的规矩就带上风；
 ## 水车开了以后走回去还要花步数的档，最后一盏灯收完得正好够得着水车（must_end_at_portal）。
 ## 游戏（main.deal_options）和算过关率的 tools/tier_rates.gd 都走这一个，两边摆出来的才是同一种局。不改传进来的 opt
-static func ruleset_opt(opt: Dictionary, r: Ruleset, wind: Vector2i) -> Dictionary:
+static func ruleset_opt(opt: Dictionary, r: Ruleset, wind: Vector2i, must_end := false) -> Dictionary:
 	var out: Dictionary = opt.duplicate()
-	if r == null: return out
+	if r == null:
+		out.must_end_at_portal = must_end
+		return out
 	out.gap = clampf(float(out.gap) + r.lamp_gap_add, 0.0, 0.95)
 	out.detour = clampf(float(out.detour) + r.lamp_detour_add, 0.0, 0.8)
 	out.items = maxi(0, int(out.items) + r.lamp_items_add)
@@ -303,7 +374,7 @@ static func ruleset_opt(opt: Dictionary, r: Ruleset, wind: Vector2i) -> Dictiona
 		out.wind_bonus = r.wind_bonus
 		out.wind_penalty = r.wind_penalty
 		out.wind_floor = r.wind_floor
-	out.must_end_at_portal = not r.portal_free
+	out.must_end_at_portal = must_end or not r.portal_free
 	return out
 
 ## 按一套难度摆一局，连风向一起定下来。游戏（main.place_deal）和 tools/tier_rates.gd 都走这一个。
@@ -312,12 +383,13 @@ static func ruleset_opt(opt: Dictionary, r: Ruleset, wind: Vector2i) -> Dictiona
 ##（小棋盘、逆风那边没路）就换别的方向试，四个方向都试过还不行才算摆不出来。
 ## 种子、上一关头一个试的方向、棋盘都一样，摆出来的局和风就一样：巡夜里每次开局都一样，重来一关也不变。
 ## avoid 是上一关最后刮的风向（知道的话给上）：换方向的时侯把它排在最后试，尽量不连着两关刮同一种风。
+## must_end 为真：收完最后一盏灯以后那一格要够得着水车（带更鼓、追影这类规矩的关要这样：限时的时候走回水车那一段是致命的）
 ## 返回 {"deal": 一局（摆不出来是空字典）, "wind": 风往哪边吹, "wind_tried": 试了几个方向}
-static func deal_tiered(board: Dictionary, base_opt: Dictionary, r: Ruleset, deal_seed: int, last_wind: Vector2i, avoid: Vector2i = Vector2i.ZERO) -> Dictionary:
+static func deal_tiered(board: Dictionary, base_opt: Dictionary, r: Ruleset, deal_seed: int, last_wind: Vector2i, avoid: Vector2i = Vector2i.ZERO, must_end := false) -> Dictionary:
 	if r == null or not r.wind:
 		var rng0 := RandomNumberGenerator.new()
 		rng0.seed = deal_seed
-		return {"deal": deal(board, ruleset_opt(base_opt, r, Vector2i.ZERO), rng0), "wind": Vector2i.ZERO, "wind_tried": 0}
+		return {"deal": deal(board, ruleset_opt(base_opt, r, Vector2i.ZERO, must_end), rng0), "wind": Vector2i.ZERO, "wind_tried": 0}
 	var first := level_initial_wind(deal_seed, last_wind)
 	var order: Array = [first]
 	var dirs: Array = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]
@@ -333,7 +405,7 @@ static func deal_tiered(board: Dictionary, base_opt: Dictionary, r: Ruleset, dea
 	for k in order.size():
 		var rng := RandomNumberGenerator.new()
 		rng.seed = deal_seed + 1000003 * k          # 头一个方向用的还是原来的种子
-		var d := deal(board, ruleset_opt(base_opt, r, order[k]), rng)
+		var d := deal(board, ruleset_opt(base_opt, r, order[k], must_end), rng)
 		if not d.is_empty():
 			return {"deal": d, "wind": order[k], "wind_tried": k + 1}
 		fails[str(order[k])] = last_fail
@@ -378,7 +450,7 @@ static func reach_params(max_move_distance: float, move_per_combo: float, max_co
 	return {"base": max_move_distance + REACH_PAD, "per": move_per_combo,
 		"cap": (max_combo_move_distance / move_per_combo) if move_per_combo > 0.0 else 0.0}
 
-## 连击 combo、已经穿了几双草鞋（累加的距离 shoe）、这一跳有没有纸伞（dash）的时候，能跳多远
+## 连击 combo、每一跳的加成 shoe（现在的道具都不加，一直是 0）、这一跳有没有纸伞（dash）的时候，能跳多远
 static func reach_of(combo: float, shoe: float, dash: float, rp: Dictionary) -> float:
 	return float(rp.base) + float(rp.per) * minf(combo, float(rp.cap)) + shoe + dash
 
@@ -445,7 +517,6 @@ static func _gate_possible(prev: Vector2i, cells: Dictionary, used: Dictionary, 
 	var boosted := without
 	match kind:
 		Thing.UMBRELLA: boosted = without + UMBRELLA_DASH
-		Thing.SHOE: boosted = reach_of(combo, shoe + SHOE_REACH, 0.0, rp)
 		Thing.LOTUS: boosted = reach_of(combo + LOTUS_COMBO, shoe, 0.0, rp)
 	var w := Vector2(wind)
 	for c in cells:
@@ -511,7 +582,6 @@ static func grow_route(board: Dictionary, opt: Dictionary, rng: RandomNumberGene
 					gate = picked
 					gate_without = without
 					match picked:
-						Thing.SHOE: shoe += SHOE_REACH
 						Thing.UMBRELLA: dash = UMBRELLA_DASH
 						Thing.LOTUS: combo = minf(combo + LOTUS_COMBO, float(rp.cap))
 			else:
@@ -733,8 +803,6 @@ static func check_deal(board: Dictionary, d: Dictionary, opt: Dictionary) -> Dic
 				lamps += 1
 			Thing.LOTUS:
 				combo = minf(combo + LOTUS_COMBO, float(rp.cap))
-			Thing.SHOE:
-				shoe += SHOE_REACH
 			Thing.UMBRELLA:
 				dash = UMBRELLA_DASH
 		if GATE_THINGS.has(kind): gate = kind
@@ -756,7 +824,7 @@ static func deal_ascii(board: Dictionary, d: Dictionary) -> String:
 		lo = Vector2i(mini(lo.x, k.x), mini(lo.y, k.y))
 		hi = Vector2i(maxi(hi.x, k.x), maxi(hi.y, k.y))
 	var marks: Dictionary = {}
-	var names := "灯大莲伞鞋笠盒车钱"
+	var names := "灯大莲伞鞋笠盒车钱竿网"
 	var lamp_no := 0
 	var route: Array = d.get("route", [])
 	var kinds: Array = d.get("kinds", [])
@@ -809,6 +877,14 @@ const CAMPAIGN_TABLE := [
 	[15, 3, 2, 0.50, 0.78],	 # 第 10 关 堡墙
 	[13, 3, 2, 0.55, 0.85],	 # 第 11 关 城垛
 	[18, 3, 2, 0.60, 0.70],	 # 第 12 关 远巡
+	# 第四章：地图换样子（岛链、岔路、环、螺旋、对峙、折线），有几关带着关卡自己的规矩（更鼓、追影，
+	# 写在各关的 .tres 里，和这张表无关）。道具有沟的一件没摆：这几关心思在新样子和新规矩上
+	[14, 2, 0, 0.50, 0.0],	 # 第 13 关 鹭洲：岛链，岛和岛之间要连击够了才跳得过
+	[10, 1, 0, 0.30, 0.10],	  # 第 14 关 歧渡：岔路，上下两条道各摆这么多灯（水车只收一条道的）。灯少了路线走不到水车边上
+	[10, 1, 0, 0.50, 0.10],	 # 第 15 关 回澜：环
+	[10, 1, 0, 0.40, 0.20],	 # 第 16 关 盘香：螺旋
+	[12, 2, 0, 0.50, 0.0],	  # 第 17 关 对岸
+	[14, 2, 0, 0.60, 0.20],	 # 第 18 关 九曲
 ]
 
 static func campaign_opt(index: int, lamps: int) -> Dictionary:
@@ -834,3 +910,63 @@ static func endless_opt(n: int, lamps: int) -> Dictionary:
 		"items": 1 if k < 5 else 5,
 		"gates": 0 if k < 5 else (1 if k < 16 else (2 if k < 25 else 3)),
 	}
+
+## 岔路的图（LevelResource.lanes 写了几条道）：把棋盘按道拆开，每条道各摆一条路线，水车只收一条道的灯数，走哪边由玩家自己挑。
+## 返回每一道的小棋盘（{"cells", "portal", "start"}，和 parse_map 的结果一个样子）；不分道的图返回空数组。
+## 道是地图上的哪几行（lanes_by_column 为真时是哪几列），每一道写成 Vector2i(头一行, 末一行)，两头都算在里头。
+## 不在任何一道里的格子（起点、水车、道口）哪条道都用得上
+static func lane_boards(board: Dictionary, lanes: Array, by_column: bool) -> Array:
+	var out: Array = []
+	if lanes.is_empty(): return out
+	var in_span := func(c: Vector2i, span: Vector2i) -> bool:
+		var k: int = c.x if by_column else c.y
+		return k >= span.x and k <= span.y
+	for span in lanes:
+		var cells: Dictionary = {}
+		for c in board.cells:
+			if not in_span.call(c, span):
+				# 不在这条道里：属于别的道的格子不要；哪条道都不属于的（起点、水车、道口）留下
+				var theirs := false
+				for other in lanes:
+					if in_span.call(c, other): theirs = true
+				if theirs: continue
+			cells[c] = board.cells[c]
+		out.append({"cells": cells, "portal": board.portal, "start": board.start})
+	return out
+
+## 给一张图按某一档的规矩摆一局（游戏里 main.place_deal、量过关率的 tools/tier_rates.gd、把关的 tools/twist_probe.gd 都走这儿）。
+##   不分道的图：摆一条路线（deal_tiered：头一个风向摆不出来就换一个）。
+##   岔路的图（LevelResource.lanes）：每条道各摆一条路线，风照头一条道摆出来的那个刮；水车只收一条道的灯数（各道里最少的那个数）。
+##     别的道上的东西记在 extras 里（[{cell, kind}]），游戏里照着摆上去；它们不在 deal.route 里（那条还是头一条道的）
+## must_end 为真：每条路线的最后一盏灯都够得着水车（带规矩的关要这样，见 deal_tiered）
+## 返回 {"deal": 一局（一条道都摆不出来就是空字典）, "wind", "wind_tried", "extras", "lamps": 水车要几盏}
+static func deal_board(board: Dictionary, base_opt: Dictionary, lanes: Array, by_column: bool, r: Ruleset, deal_seed: int,
+		last_wind: Vector2i, avoid: Vector2i = Vector2i.ZERO, must_end := false) -> Dictionary:
+	if lanes.is_empty():
+		var one := deal_tiered(board, base_opt, r, deal_seed, last_wind, avoid, must_end)
+		return {"deal": one.deal, "wind": one.wind, "wind_tried": one.wind_tried, "extras": [], "lamps": int(one.deal.get("lamps", 0))}
+	var parts := lane_boards(board, lanes, by_column)
+	if parts.is_empty():
+		return {"deal": {}, "wind": Vector2i.ZERO, "wind_tried": 0, "extras": [], "lamps": 0}
+	var first := deal_tiered(parts[0], base_opt, r, deal_seed, last_wind, avoid, must_end)
+	if first.deal.is_empty():
+		return {"deal": {}, "wind": first.wind, "wind_tried": first.wind_tried, "extras": [], "lamps": 0}
+	var wind: Vector2i = first.wind
+	var need := int(first.deal.lamps)
+	var extras: Array = []
+	for i in range(1, parts.size()):
+		var opt := ruleset_opt(base_opt.duplicate(), r, wind, must_end)
+		var d := {}
+		# 这一条道摆不出来就换个种子再摆一回；还不行这条道就空着（退回只有一条路的图）
+		for attempt in 2:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = deal_seed + 7919 * i + 104729 * attempt
+			d = deal(parts[i], opt, rng)
+			if not d.is_empty(): break
+		if d.is_empty():
+			last_fail = "第 %d 条道摆不出来：%s" % [i + 1, last_fail]
+			continue
+		need = mini(need, int(d.lamps))
+		for k in d.route.size():
+			extras.append({"cell": d.route[k], "kind": d.kinds[k]})
+	return {"deal": first.deal, "wind": wind, "wind_tried": first.wind_tried, "extras": extras, "lamps": need}

@@ -1,0 +1,15 @@
+# 试玩入口：带着 SW_START_LEVEL=13 进游戏，一点"巡夜"就从第 13 关打起（不用先打通前 12 关）；这种局不记成绩。
+#   tools/playtest/agent.sh a7 practice
+# 掌机应用菜单里的"守望 · 第四章（试玩）"就是这么启动的（tools/handheld/launch.sh 13）
+sleep 4
+click_btn PlayButton
+sleep 5
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+call pad_adapter.gd debug_practice_check start
+snap 01_start_at_13
+# 没过、结算了：成绩表不能变（这一档、这个角色的纪录还是原来的关数）
+call main.gd end_game
+sleep 2
+call pad_adapter.gd debug_practice_check norecord
+snap 02_over

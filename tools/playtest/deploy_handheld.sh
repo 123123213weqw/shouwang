@@ -8,7 +8,8 @@
 # 传包走 V100 → 掌机 直连（两台机之间快），不绕本机这条慢链路：推的时候用本机起的一个一次性 ssh 代理带着掌机的钥匙，
 # 用完就关，私钥不离开本机；掌机的主机指纹沿用本机已经信任的那一条（从本机的 known_hosts 里取出来，交给 V100 去核对）。
 # 掌机上的布局（启动脚本、菜单项、图标都在仓库的 tools/handheld/ 里，每次部署都会重新装一遍）：
-#   ~/apps/shouwang/{shouwang.x86_64, launch.sh, icon.png}   应用菜单项 ~/.local/share/applications/shouwang.desktop
+#   ~/apps/shouwang/{shouwang.x86_64, launch.sh, icon.png}   应用菜单项 ~/.local/share/applications/shouwang.desktop（名称：守望）
+#                                                              和 shouwang-ch4.desktop（名称：守望 · 第四章（试玩），直接从第 13 关打起）
 # 换上去之前先核对校验和；旧的包留作 shouwang.x86_64.prev，想回退把它改回原名就行。
 set -u
 SRC="${1:-/home/wzu/shouwang-agents/a7/shouwang.x86_64}"
@@ -70,7 +71,7 @@ exit 0
 REMOTE
 # 这三个文件都很小，直接从本机经 V100 送过去；大的游戏包在后面走 V100 → 掌机 直连。
 # COPYFILE_DISABLE 和 --no-xattrs：在 macOS 上打包时不带上扩展属性，免得掌机上多出几个 ._ 开头的文件
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$HERE/../handheld" -cf - launch.sh shouwang.desktop icon.png | $HH 'tar -C "$HOME/apps/shouwang" -xf -' 2>&1 | grep -v -E "$NOISE"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$HERE/../handheld" -cf - launch.sh shouwang.desktop shouwang-ch4.desktop icon.png | $HH 'tar -C "$HOME/apps/shouwang" -xf -' 2>&1 | grep -v -E "$NOISE"
 [ "${PIPESTATUS[1]}" = 0 ] || { echo "启动脚本没送上去，停在这里"; exit 1; }
 on_handheld <<'REMOTE' || { echo "掌机上没装好，停在这里"; exit 1; }
 set -e
@@ -79,8 +80,9 @@ mkdir -p "$apps"
 chmod +x "$HOME/apps/shouwang/launch.sh"
 # 菜单项里的 @HOME@ 换成这台机器上的家目录（安装目录里留着的那份是模板）
 sed "s|@HOME@|$HOME|g" "$HOME/apps/shouwang/shouwang.desktop" > "$apps/shouwang.desktop"
+sed "s|@HOME@|$HOME|g" "$HOME/apps/shouwang/shouwang-ch4.desktop" > "$apps/shouwang-ch4.desktop"
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$apps" 2>/dev/null || :; fi
-echo "已装好：~/apps/shouwang/{launch.sh, icon.png}，菜单项 shouwang.desktop（名称：守望）"
+echo "已装好：~/apps/shouwang/{launch.sh, icon.png}，菜单项 shouwang.desktop（名称：守望）、shouwang-ch4.desktop（名称：守望 · 第四章（试玩））"
 REMOTE
 
 echo "== 从 V100 推到掌机 =="

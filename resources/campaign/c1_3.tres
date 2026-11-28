@@ -6,7 +6,12 @@
 script = ExtResource("1_lr")
 level_name = "荷塘"
 chapter = 1
-map = Array[String](["S....", ".....", "..... ...P", "     ....."])
+map = Array[String](["   H", "Soooo", "     o", "     .", " ", "     o", "     P"])
 base_color = Color(0.13, 0.52, 0.44, 1)
-fish_before_end_portal = 6
+fish_before_end_portal = 0
 starting_credits = 6
+puzzle = true
+max_moves_left = 2
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(3, 0), Vector2i(4, 1), Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 5), Vector2i(5, 6)])
+wind = Vector2i(0, 1)

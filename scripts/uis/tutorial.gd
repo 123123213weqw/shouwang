@@ -5,8 +5,9 @@ class_name Tutorial extends Control
 ##   1. 第一次进游戏，关卡载入以后先弹一张"玩法"卡片，把目标和最要紧的规则讲一遍，点"知道了"才开始；
 ##      卡片开着的时候整局暂停，不会误跳。
 ##   2. 之后在该用到的时候各提示一次：第一次踩到空格子、技能第一次充满、水车第一次开；难度里这一档多出来的规矩
-##      （手里的灯、步数带过关、风向、夜巡）在开头各提示一次。提示是一行字，出现在关卡名下面，几秒后自己消失，不打断游戏。
-##      上一条还没看完的排着队，一条看完了才弹下一条；弹着的时侯夜巡的蜡烛不烧（见 main._candle_burning）。
+##      （手里的灯、步数带过关、风向、夜巡，还有关卡自己带的规矩：更鼓、追影）在开头各提示一次。提示是一行字，
+##      出现在关卡名下面，几秒后自己消失，不打断游戏。上一条还没看完的排着队，一条看完了才弹下一条；
+##      弹着的时侯夜巡的蜡烛不烧、更鼓不走、影子不动（见 main._player_can_act）。
 ##   3. 暂停菜单里的"玩法"按钮随时能把卡片再调出来（这时按钮写的是"返回"）。
 ## 每一条只出现一次，看没看过记在存档里（Game.tutorial_seen）。
 ## 界面是用代码搭的，用的是游戏自己的按钮场景、手写字体和九宫格边框，和别的界面一个样子。
@@ -65,13 +66,13 @@ const OPS_PAD := "操作：左摇杆或十字键跳。A 放技能，Start 呼出
 const ITEMS := [
 	["res://resources/upgrades/combooo.tres", "莲蓬：连击 +3"],
 	["res://resources/upgrades/umbrella.tres", "纸伞：下一跳跳得特别远"],
-	["res://resources/upgrades/shoe.tres", "草鞋：这一关每一跳都更远"],
+	["res://resources/upgrades/shoe.tres", "草鞋：踩空不清连击"],
 	["res://resources/upgrades/hat.tres", "斗笠：挡一次踩空"],
 	["res://resources/upgrades/cane.tres", "钓竿：收走最远的两盏灯"],
 	["res://resources/upgrades/magnet.tres", "捞网：河灯都向你挪两格"],
 	["res://resources/upgrades/portal.tres", "水车：卷走身边两格内的灯"],
 	["res://resources/upgrades/chest.tres", "食盒：步数 +3"],
-	["res://resources/upgrades/clover.tres", "铜钱：身边买来两件道具"],
+	["res://resources/upgrades/clover.tres", "铜钱：身边两格的障碍让开"],
 ]
 
 var main: Node
@@ -184,15 +185,26 @@ func hint(id: String) -> void:
 	create_tween().tween_property(hint_label, "modulate:a", 1.0, 0.3)
 
 ## 难度里的几条规矩，用到的那一关开头各提示一次：手里的灯、步数带过关、风向、夜巡。
+## 关卡自己带的规矩（LevelResource.twists：更鼓、追影）也一样，带着它的那一关开头提示一次。
 ## 每一帧都问一遍：这一关载入完了、没有别的提示挡着，才轮到它们（见 _process）
 func rule_hints() -> void:
 	if main == null or not is_instance_valid(main) or not main.level_ready: return
 	var r: Ruleset = Game.ruleset
-	if r == null: return
-	if r.hold_lamps > 0: hint("held")
-	if r.moves_carry: hint("carry")
-	if r.wind: hint("wind")
-	if r.night_watch: hint("night")
+	if r != null:
+		if r.hold_lamps > 0 and main.held_lamps > 0: hint("held")      # 谜题关不带手里的灯，就别说它
+		if r.moves_carry: hint("carry")
+		if r.wind: hint("wind")
+		if r.night_watch: hint("night")
+	# 关卡的规矩：每一样东西第一次见到说一句
+	var level: LevelResource = main.current_level
+	if level != null:
+		for t in level.twists:
+			if t != null and t.id != "": hint(t.id)
+		# 谜题关（灯和道具画在字符画上的）：头一关说一句怎么看；木桩上的灯、断了不长回的桥面各说一句
+		if level.puzzle:
+			hint("puzzle")
+			if level.map.any(func(row: String) -> bool: return row.contains("T")): hint("post")
+			if not level.brittle_regrows and level.map.any(func(row: String) -> bool: return row.contains("c") or row.contains("b")): hint("oneway")
 
 ## 放灯的键：接了手柄是 X，没接是 E
 func _place_key() -> String:
@@ -206,8 +218,13 @@ func _hint_text(id: String) -> String:
 		"skill": return "技能充满了，按 %s 放技能。" % _skill_key()
 		"held": return "手里有 %d 盏灯：指着够得着的空格按 %s 放一盏，花一步，是个落脚点。" % [r.hold_lamps, _place_key()]
 		"carry": return "步数是从上一关带过来的，每过一关只补 %d 步。" % r.moves_bonus
-		"wind": return "这一关有风（看左上角的旗子）：顺着风跳得远，逆着风跳得近。"
-		"night": return "夜巡：左上角的蜡烛烧完，离你最远的一盏河灯就灭。每跳一下，蜡长回一点。"
+		"wind": return "这一关有风（看右上角的旗子）：顺着风跳得远，逆着风跳得近。"
+		"night": return "夜巡：右上角的蜡烛烧完，离你最远的一盏河灯就灭。每跳一下，蜡长回一点。"
+		"drum": return "更鼓：这一关有时间限制（看右上角的鼓），鼓停之前要走进水车。"
+		"puzzle": return "这一关的灯是断开的，手里也没有备用的灯：想过到下一片灯，得靠道具。先看哪里过不去、缺什么，再顺路去拿。"
+		"oneway": return "这种桥面过去就断，回头补灯要踩空格。过去以前先把这一侧的灯收干净。"
+		"post": return "木桩上的灯落不了脚，只有水车、钓竿、捞网收得走。"
+		"shadow": return "追影：有个影子踩着你的脚印追过来（每一步都别想太久），被它追上这一关就守不住了。"
 		"portal":
 			if r != null and r.portal_free:
 				return "水车开了：现在踩空格也不扣步，走进去过关。"
@@ -580,11 +597,12 @@ func _build_hint() -> void:
 	hint_label.name = "TutorialHint"
 	hint_label.label_settings.outline_size = 10
 	hint_label.label_settings.outline_color = Color(0, 0, 0, 0.9)
-	# 关卡名下面、棋盘上面那一带
+	# 关卡名下面、棋盘上面那一带。右面只到 x 850：再往右是右上角的旗子、蜡烛、更鼓那一行（RuleHud），
+	# 两条挨不上。写不下一行的提示折成两行
 	hint_label.anchor_left = 0.5
 	hint_label.anchor_right = 0.5
 	hint_label.offset_left = -470
-	hint_label.offset_right = 470
+	hint_label.offset_right = 274
 	hint_label.offset_top = 112
 	hint_label.offset_bottom = 184
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

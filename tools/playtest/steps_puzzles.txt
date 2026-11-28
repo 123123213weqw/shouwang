@@ -1,0 +1,149 @@
+# 谜题关和道具的新效果在真游戏里对不对（中等档）。道具的每一样效果都真的跳一遍：
+#   第 3 关 斗笠（踩空格连击不掉）、第 5 关 纸伞（跳过水面）和断了不长回的桥面、第 7 关 草鞋（踩空不清连击）、第 8 关 水车（卷走木桩上的灯）；
+#   铜钱（开墙，搁着灯的桩不动）、钓竿（收走最远的两盏）、捞网（每盏灯落到哪一格）在第 9 关（有障碍的图）上现摆小局面。
+# 每一步跳以前先按离线的规矩算一遍，落地以后逐格比对（debug_puzzle_check match）：求解器和真游戏用的必须是同一套规矩。
+# 关与关之间让主角照关卡里贴的解法走（debug_twist 4）：解法在真游戏里也走得通才算贴对了。
+#   tools/playtest/agent.sh a7 drive tools/playtest/steps_puzzles.txt puzzles
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 5
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+click_btn TutorialCloseButton
+sleep 2
+
+# ---------- 第 3 关 荷塘：斗笠 ----------
+call pad_adapter.gd debug_goto_level 3
+sleep 8
+call pad_adapter.gd debug_puzzle_check start
+call rule_hud.gd debug_state
+snap 01_l3
+# 解法：a、b、c、H、d、f、g(空格)、h、P。走到 H：盾 1。再走三步（d、f 两盏灯、g 空格）：斗笠挡掉空格，连击 3+2、步数不变
+call pad_adapter.gd debug_twist 4 4
+sleep 7
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_puzzle_mark
+call pad_adapter.gd debug_twist 4 3
+sleep 7
+call pad_adapter.gd debug_puzzle_check hat
+call pad_adapter.gd debug_puzzle_state
+snap 02_l3_hat
+call pad_adapter.gd debug_twist 4 2
+sleep 7
+call pad_adapter.gd debug_state
+
+# ---------- 第 4 关 十字河：食盒，照解法走 ----------
+sleep 4
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_deal
+snap 03_l4
+call pad_adapter.gd debug_puzzle_hop 1 0
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 04_l4_box
+call pad_adapter.gd debug_twist 4 9
+sleep 14
+call pad_adapter.gd debug_state
+
+# ---------- 第 5 关 断桥：纸伞、断了不长回的桥面 ----------
+sleep 4
+call pad_adapter.gd debug_puzzle_check start
+snap 05_l5
+# 解法：a、d、b、c、e、桥、桥、伞、对岸、P。走到伞：连击 7
+call pad_adapter.gd debug_twist 4 8
+sleep 12
+call pad_adapter.gd debug_puzzle_state
+snap 06_l5_umbrella
+call pad_adapter.gd debug_twist 4 1
+sleep 6
+call pad_adapter.gd debug_puzzle_check at 11,0
+call pad_adapter.gd debug_puzzle_state
+# 桥面碎了：等 4 秒（平时 2.5 秒就长回来）也不该长回来
+sleep 4
+call pad_adapter.gd debug_puzzle_check oneway 4,0|5,0
+call pad_adapter.gd debug_puzzle_cells
+snap 07_l5_oneway
+
+# ---------- 第 6 关 回廊：莲蓬 ----------
+call pad_adapter.gd debug_twist 4 1
+sleep 8
+call pad_adapter.gd debug_puzzle_check start
+snap 08_l6
+call pad_adapter.gd debug_twist 4 6
+sleep 12
+call pad_adapter.gd debug_state
+
+# ---------- 第 7 关 碑林：草鞋 ----------
+sleep 4
+call pad_adapter.gd debug_puzzle_check start
+# 解法：a、b、E、c、d、e、(7,1)、(7,2)、h、P。穿了草鞋再走五步（c、d、e 三盏灯、两下空格）：连击 2+3，步数少 2
+call pad_adapter.gd debug_twist 4 3
+sleep 7
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_puzzle_mark
+call pad_adapter.gd debug_twist 4 5
+sleep 9
+call pad_adapter.gd debug_puzzle_check shoe 2
+call pad_adapter.gd debug_puzzle_state
+snap 09_l7_shoe
+# 进第 8 关以前先把更鼓按停：这一关一载入更鼓就开始走，查「载入完」的那一步才不受加载快慢影响。查完再放开
+call pad_adapter.gd debug_twist 1 1
+call pad_adapter.gd debug_twist 4 2
+sleep 7
+
+# ---------- 第 8 关 鼓亭：水车在亭子正中，四周是落不了脚的木桩灯；离岸 2 格，连击 5 才跳得进去；更鼓在走 ----------
+sleep 4
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_twist_check loaded
+call pad_adapter.gd debug_twist 1 0
+snap 10_l8
+# 解法：四盏灯、岸边下面那盏 (4,4)、岸边 (5,3)（连击 6）、亭子 (5,1)、(5,3)、水车口。走到 (5,3)，再跳进亭子：
+# 跳以前离线先算一遍，落地以后比对（离线和真游戏都该是：亭子四周四盏木桩上的灯全卷走，10 盏全收）
+call pad_adapter.gd debug_twist 4 6
+sleep 9
+call pad_adapter.gd debug_puzzle_hop 5 1
+sleep 8
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_check wheel 10
+call pad_adapter.gd debug_puzzle_state
+snap 11_l8_wheel
+call pad_adapter.gd debug_twist 4 2
+sleep 8
+call pad_adapter.gd debug_state
+
+# ---------- 第 9 关 巷陌（有障碍的图）：铜钱、钓竿、捞网 ----------
+sleep 4
+call pad_adapter.gd debug_goto_level 9
+sleep 10
+call pad_adapter.gd debug_puzzle_scene coin_post
+snap 12_coin_post_before
+call pad_adapter.gd debug_puzzle_hop 3 1
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_cells
+snap 13_coin_post_after
+
+call pad_adapter.gd debug_puzzle_scene coin
+snap 14_coin_before
+call pad_adapter.gd debug_puzzle_hop 3 1
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_cells
+snap 15_coin_after
+
+call pad_adapter.gd debug_puzzle_scene cane
+snap 15_cane_before
+call pad_adapter.gd debug_puzzle_hop 3 1
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 16_cane_after
+
+call pad_adapter.gd debug_puzzle_scene net
+snap 17_net_before
+call pad_adapter.gd debug_puzzle_hop 3 1
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 18_net_after

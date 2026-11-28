@@ -13,7 +13,8 @@ call pad_adapter.gd debug_pick_character 0
 sleep 12
 click_btn TutorialCloseButton
 sleep 3
-call pad_adapter.gd debug_goto_level 6
+# 在生成出来的关上查（第 2 关）：这一档的步数上限、手里的灯是按生成出来的关算的。谜题关（第 3 关起）步数按关卡给、不带手里的灯
+call pad_adapter.gd debug_goto_level 2
 sleep 12
 click_btn TutorialCloseButton
 call pad_adapter.gd debug_difficulty_check normal playing

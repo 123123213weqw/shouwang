@@ -1,0 +1,62 @@
+# 量具：右上角那一行离棋盘的格子还有几像素，每一关量一遍（镜头挪到两头）。简单、困难、非常困难三种宽窄各量一遍，
+# 所以随便哪一档跑一次就够（`all` 里不带它；改了这一行的位置、大小以后跑一遍）：
+#   tools/playtest/agent.sh a7 drive tools/playtest/steps_hud_clear.txt clear
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 5
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+call pad_adapter.gd debug_goto_level 1
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 2
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 3
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 4
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 5
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 6
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 7
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 8
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 9
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 10
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 11
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 12
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 13
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 14
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 15
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 16
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 17
+sleep 5
+call pad_adapter.gd debug_hud_clearance
+call pad_adapter.gd debug_goto_level 18
+sleep 5
+call pad_adapter.gd debug_hud_clearance

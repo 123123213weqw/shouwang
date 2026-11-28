@@ -49,8 +49,10 @@ var _thing_resources: Dictionary = {}   # 摆棋时路线上每样东西用哪�
 var _cell_tiles: Dictionary = {}        # 格子坐标（整数）→ Tile
 var _cell_parity := Vector2i.ZERO
 
-var level_reach_bonus := 0.0         # 草鞋：这一关每一跳多跳这么远（过关清零）
+var level_reach_bonus := 0.0         # 这一关每一跳多跳这么远（过关清零）。草鞋以前加它，现在没有道具加它了
 var shields := 0                     # 斗笠：还能挡几次踩空
+var keep_combo := false              # 草鞋：这一关踩空不清连击（过关清零）
+var item_busy := false               # 道具的效果还在演（捞网挪两回）：这会儿不让跳，人在半道挪了窝，下一回的落点就不是玩家看到的那样子了
 var level_missteps := 0              # 这一关踩空了几次
 var level_max_combo := 0.0           # 这一关连击到过多少
 var level_start_score := 0           # 这一关开头的分数和步数：原地重来的时侯退回到这里
@@ -64,7 +66,23 @@ var _wind_by_level := {}             # 这一局里每一关最后刮的风向�
 var night_on := false                # 夜巡的蜡烛是不是在烧：这一关载入完了、人在玩的时侯才烧
 var night_left := 0.0                # 蜡烛还能烧多久（秒）
 var night_hold := false              # 排查用：让蜡烛停住不烧（拍截图用，见 pad_adapter.debug_night_pause）。玩法不碰它
-var rule_hud: RuleHud                # 左上角的旗子（风向）和蜡烛（夜巡）：规矩打开了才看得见
+
+# 关卡自己的规矩（LevelResource.twists，一条规矩一个文件，见 scripts/twists/）。难度档不添规矩，只管松紧
+#   更鼓   这一关有时间限制。时间和夜巡的蜡烛一样，只在人能玩的时侯才走（见 _time_flows）
+var drum_total := 0.0                # 这一关有多长时间（秒），已经按这一档的松紧换算过。0 是没有这条规矩
+var drum_left := 0.0                 # 还剩多久
+#   追影   主角身后跟着自己的影子：踩着主角走过的格子（脚印），每隔 shadow_pace 秒追一格。追上主角就是没守得住
+var shadow_path: Array = []          # 主角的脚印（格子坐标），每落一回地多一个
+var shadow_pace := 0.0               # 影子几秒走一格（换算过）。0 是没有这条规矩
+var shadow_delay := 0.0              # 开局等几秒才出发
+var shadow_clock := 0.0              # 这一关载入完了以后过了几秒（只在人能玩的时侯才走）：影子按它走
+var shadow_at := -1                  # 影子追到了第几个脚印（-1 是还没出发，在起点）
+var shadow_figure: Node3D            # 画面上的那个影子
+var twist_hold := false              # 排查用：让更鼓和影子都停住（拍截图用）。玩法不碰它
+var twist_failed := false            # 这一关是不是因为更鼓、追影没守住的：是的话时钟都停下，等结算面板出来
+var fail_title := ""                 # 结算面板标题上写的原因（"更鼓响了"、"被影子追上了"）。空就是平时的"灯火暗了"
+var practice := false                # 试玩局（SW_START_LEVEL 直接从某一关开起）：不记成绩、不解锁角色
+var rule_hud: RuleHud                # 右上角的旗子（风向）和蜡烛（夜巡）：规矩打开了才看得见
 var pause_stepper: DifficultyStepper # 暂停菜单里的"难度 ‹ 中等 ›"：点一下换一档
 var over_stepper: DifficultyStepper  # 没过的结算面板上的"‹ 困难 ›"
 var over_note: Label                 # 结算面板标题下面的一行小字：现在的难度、还能再守几次
@@ -189,13 +207,21 @@ func _ready() -> void:
 	max_moves_left = maxi(Game.selected_character.max_moves_left + ruleset.moves_add, 1)
 	moves_left = max_moves_left
 	setup_camera()
-	# 左上角的旗子和蜡烛要在第一关载入之前就建好：载入的时侯就要告诉它这一关刮什么风
+	# 右上角的旗子和蜡烛要在第一关载入之前就建好：载入的时侯就要告诉它这一关刮什么风
 	_add_rule_hud()
+	# 巡夜的关卡按目录读（resources/campaign/）；读不到就用场景里摆的那个列表
+	var found := LevelResource.load_campaign()
+	if not found.is_empty(): levels = found
+	# 试玩：SW_START_LEVEL=13 是直接从第 13 关打起（不写存档：不记成绩、不解锁角色）
+	var start_at := OS.get_environment("SW_START_LEVEL")
+	if start_at != "" and not is_endless():
+		practice = true
+		current_level_index = clampi(int(start_at) - 1, 0, levels.size() - 1)
 	load_level(first_level())
 	reset_upgrades()
 	load_character(Game.selected_character)
 	reset_active_charges()
-	bind_character_unlocks()
+	if not practice: bind_character_unlocks()
 	get_viewport().size_changed.connect(fit_camera)
 	_add_retry_button()
 	_add_pause_stepper()
@@ -257,7 +283,7 @@ func next_level():
 		load_character(Game.selected_character)
 		return
 	if current_level_index + 1 >= levels.size():
-		Game.complete_run(Game.selected_character)
+		if not practice: Game.complete_run(Game.selected_character)
 		end_game()
 		final_score_control.game_over.set_visible(false)
 		final_score_control.completed.set_visible(true)
@@ -269,6 +295,8 @@ func next_level():
 			tile.bump_strength = 10.0
 		return
 	current_level_index += 1
+	if current_level != null and current_level.puzzle:
+		max_moves_left = _base_max_moves()        # 谜题关的步数是它自己带的，出了那一关换回角色的
 	if ruleset.moves_carry:
 		# 步数带过去：过关补几步，最多比上限多出 moves_cap_add 步（都是 .tres 里的数）
 		moves_left = mini(moves_left + ruleset.moves_bonus, max_moves_left + ruleset.moves_cap_add)
@@ -374,7 +402,7 @@ func _process(delta: float) -> void:
 	elif not final_score_control.visible: level_label.visible = true
 
 	# 夜巡：蜡在烧的时侯每秒短一截；烧完了最远的一盏灯灭掉，蜡重新长回一段。
-	# 人没法玩的时侯蜡不烧（见 _candle_burning）
+	# 人没法玩的时侯蜡不烧（见 _player_can_act）
 	if night_on and ruleset != null and _candle_burning():
 		night_left -= delta
 		if night_left <= 0.0:
@@ -382,6 +410,11 @@ func _process(delta: float) -> void:
 			_night_extinguish()
 	if rule_hud != null and ruleset != null and ruleset.night_watch:
 		rule_hud.set_night(night_left / maxf(ruleset.night_seconds, 0.001))
+
+	# 关卡自己的规矩：更鼓倒计时、影子踩着脚印追。和蜡烛一样，只在人能玩的时侯时间才走
+	if _time_flows():
+		_tick_drum(delta)
+		if not twist_failed: _tick_shadow(delta)
 	
 func gain_score(value):
 	score += value * (combo + 1.0)
@@ -410,7 +443,7 @@ func reset_active_charges():
 
 func update_tiles_color():
 	var character_pos = Vector2(character.global_position.x, character.global_position.z)
-	# 草鞋加的距离（level_reach_bonus）这一关一直算数
+	# 这一关一直算数的加成（level_reach_bonus）：现在的道具都不加它
 	var max_distance = min(combo * move_per_combo, max_combo_move_distance) + max_move_distance + 0.1 + temporary_mov_distance + level_reach_bonus
 	# 刚离开的那个格子总是能跳回去：否则斜跳到一个没有相邻格子的空格上，连击一清零就被困死了
 	var back_tile: Tile = grid.get_tile(grid.world_to_grid_position(character.last_position))
@@ -424,14 +457,14 @@ func update_tiles_color():
 			in_reach = tile_pos.distance_to(character_pos) / grid.tile_size.x <= reach_toward(character_pos, tile_pos)
 		# 步数是 0 以后，只有不花步数的格子还能跳
 		var affordable = moves_left > 0 or step_is_free(tile)
-		tile.is_available = tile.is_landable() and (not tile.object or tile.object.is_available()) and tile != character.target_tile and (in_reach or tile == back_tile) and affordable
+		tile.is_available = not item_busy and tile.is_landable() and (not tile.object or tile.object.is_available()) and tile != character.target_tile and (in_reach or tile == back_tile) and affordable
 		tile.update_color()
 		tile.is_last_position = false
 	if active_control.is_charged and Game.selected_character.active_effect == CharacterResource.ActiveEffect.ReturnToLastPosition:
 		var tile = grid.get_tile(grid.world_to_grid_position(character.last_position))
 		if tile: tile.is_last_position = true
 
-## 现在能跳多远（格）：连击、草鞋、纸伞都算上
+## 现在能跳多远（格）：连击、纸伞都算上
 func _reach_now() -> float:
 	return min(combo * move_per_combo, max_combo_move_distance) + max_move_distance + 0.1 + temporary_mov_distance + level_reach_bonus
 
@@ -472,6 +505,12 @@ func handle_movement():
 	if left_tile and left_tile != character.target_tile: left_tile.break_tile()
 
 	character.target_tile.bump()
+	# 追影：主角落下的地方多一个脚印。正好落在影子那一格上，就是被追上了
+	var landed := _player_cell()
+	if shadow_pace > 0.0: shadow_path.append(landed)
+	if shadow_at >= 0 and shadow_at < shadow_path.size() and shadow_path[shadow_at] == landed:
+		_twist_fail("被影子追上了")
+		return
 	# 夜巡：跳了一下，蜡长回一点（最长是一支蜡的长度）
 	if night_on and ruleset != null:
 		night_left = minf(night_left + ruleset.night_gain, ruleset.night_seconds)
@@ -495,8 +534,11 @@ func handle_movement():
 			shields -= 1
 			popup("斗笠挡了一下")
 		else:
-			reset_combo()
-			colors.base_color = colors.default_color
+			if keep_combo:
+				popup("草鞋：连击保住了")
+			else:
+				reset_combo()
+				colors.base_color = colors.default_color
 			moves_left = maxi(moves_left - 1, 0)
 			level_missteps += 1
 			tutorial.hint("nomoves" if moves_left == 0 else "empty")
@@ -516,15 +558,40 @@ func handle_movement():
 	update_moves_left()
 	update_tiles_color()
 
-	# 一步都走不了（步数是 0 的时侯连不花步数的格子都够不着），也没有正在恢复的脆格：只能结束。
-	# 有脆格在恢复的话等一等就还能走，不算卡死
-	if not grid.has_available_tile() and not grid.has_broken_tile():
+	# 一步都走不了（步数是 0 的时侯连不花步数的格子都够不着），也没有长回来就能跳的脆格：只能结束。
+	# 有脆格在恢复、而且长回来就跳得动的话等一等就还能走，不算卡死
+	if not grid.has_available_tile() and not _waiting_for_regrow():
 		end_game()
 
 	if not lamps_dealt() and not current_fish_count >= fish_before_end_portal:
 		gain_credits()
 
 	is_free_move = false
+
+
+## 有没有脆格正在长回来、而且长回来就能跳：够得着、花得起这一步。有就还不算卡死，等它长回来。
+## 步数是 0 的时侯，长回来的空格照样跳不起，不算（2026-11-27 掌机上卡住过：从脆格跳到空格、步数正好用完，
+## 那一刻脆格刚碎，被当成"等一等"；它长回来以后没人再看一眼，0 步、没有能跳的格子、也不结算）。
+## 够不着的也不算：三步以外还没长回来的那块帮不上忙。断了不长回的（谜题关）更不算：它永远是跳不回去的
+func _waiting_for_regrow() -> bool:
+	var here := Vector2(character.global_position.x, character.global_position.z)
+	var back_tile: Tile = grid.get_tile(grid.world_to_grid_position(character.last_position))
+	for tile in grid.tiles.values():
+		if not tile.is_broken() or not tile.regrows or tile.is_blocked() or tile == character.target_tile: continue
+		var there := Vector2(tile.global_position.x, tile.global_position.z)
+		if tile != back_tile and there.distance_to(here) / grid.tile_size.x > reach_toward(here, there): continue
+		if tile.object != null and not tile.object.is_available(): continue
+		if moves_left > 0 or step_is_free(tile): return true
+	return false
+
+## 一块脆格长回来了（tile.gd 每帧自己看着时间，长回来的那一下叫这里）。
+## 够不够得着重算一遍：不然它一直挂着"不能跳"，明明长回来了也跳不回去。再看一眼这一关还走不走得了。
+## 正在跳的时侯不算：人还在半空，落地那一下会整个重算
+func tile_regrown(tile: Tile) -> void:
+	if not is_inside_tree() or not level_ready or final_score_control.visible or character.is_jumping: return
+	update_tiles_color()
+	if not grid.has_available_tile() and not _waiting_for_regrow():
+		end_game()
 
 
 
@@ -604,31 +671,45 @@ func handle_loot(fish: Fish, where: Tile = null):
 		ObjectResource.ObjectEffect.GainCombo:
 			gain_combo(fish.resource.value)
 		ObjectResource.ObjectEffect.AttractFishes:
+			# 捞网：河灯朝主角挪一格，挪 value 回，每回隔半秒。这半秒里不让跳（item_busy）：人挪了窝，下一回的落点就不是玩家看到的那样子了。
+			# 先等一帧：调用的人（handle_movement）落地以后要查"还有没有格子能跳"，这会儿锁着跳会被当成一步都走不了、当场结算
+			await get_tree().process_frame
+			item_busy = true
+			update_tiles_color()
 			for i in range(0, int(fish.resource.value)):
 				attract_fishes()
 				await get_tree().create_timer(0.5).timeout
+			item_busy = false
+			update_tiles_color()
 		ObjectResource.ObjectEffect.CollectFarestFishes:
+			# 钓竿：收走离主角最远的 value 盏灯。一样远的按格子排（先上后下、先左后右）：谜题要回回一样
 			for i in range(0, int(fish.resource.value)):
 				var tiles = grid.get_fish_tiles()
-				if not tiles.size(): break;
-				tiles.shuffle()
-				tiles.sort_custom(func(a,b): return a.global_position.distance_to(character.global_position) > b.global_position.distance_to(character.global_position))
+				if not tiles.size(): break
+				tiles.sort_custom(_farther_first)
 				collect_remote(tiles[0])
 			update_tiles_color()
 		ObjectResource.ObjectEffect.ReachUp:
-			# 草鞋：这一关之后每一跳都更远
+			# 草鞋的旧效果（这一关之后每一跳都更远）。现在的道具都不用它了
 			level_reach_bonus += fish.resource.value
 			update_tiles_color()
+		ObjectResource.ObjectEffect.KeepCombo:
+			# 草鞋：这一关踩空不清连击（步数照样扣）
+			keep_combo = true
+		ObjectResource.ObjectEffect.OpenWalls:
+			# 铜钱：买路。身边 value 格里的空障碍让开
+			_open_walls(fish.resource.value)
 		ObjectResource.ObjectEffect.Shield:
 			shields += int(fish.resource.value)
 		ObjectResource.ObjectEffect.CollectNear:
 			# 水车：卷走身边 value 格内的灯
 			var here: Tile = character.target_tile
-			var reach: float = grid.tile_size.x * fish.resource.value + 0.01
-			for tile in grid.tiles.values():
+			var here_cell := to_cell(here.global_position)
+			for cell in _cell_tiles:
+				var tile: Tile = _cell_tiles[cell]
 				if tile == here or tile.object == null or not is_instance_valid(tile.object): continue
 				var lamp: Fish = tile.object as Fish
-				if lamp != null and lamp.is_fish and tile.global_position.distance_to(here.global_position) <= reach:
+				if lamp != null and lamp.is_fish and Vector2(cell - here_cell).length() <= fish.resource.value + 0.01:
 					collect_remote(tile)
 			update_tiles_color()
 		ObjectResource.ObjectEffect.RegainMovesLeft:
@@ -641,14 +722,51 @@ func handle_loot(fish: Fish, where: Tile = null):
 			update_moves_left()
 			update_tiles_color()
 		ObjectResource.ObjectEffect.SpawnItems:
-			# 铜钱：身边刷出 value 件道具。规矩"手里的灯"打开的时侯，手里再多 hold_per_coin 盏
-			held_lamps += ruleset.hold_per_coin if ruleset != null else 0
-			character.set_held(held_lamps)
+			# 铜钱的旧效果：身边刷出 value 件道具。它是随机的，谜题保证不了，现在的道具都不用它了（留着给旧资源）
 			for i in range(0, int(fish.resource.value)):
 				spawn_item_near()
 				await get_tree().create_timer(0.15).timeout
 		ObjectResource.ObjectEffect.EndLevel:
 			next_level()
+
+## 钓竿用：a 离主角比 b 远就排在前头。距离按格子算（木桩上的灯比别的格子高，按三维距离算会偏）；
+## 一样远的按格子排（先上后下、先左后右），回回一样
+func _farther_first(a: Tile, b: Tile) -> bool:
+	var da := _flat_distance(a)
+	var db := _flat_distance(b)
+	if da != db: return da > db
+	return _cell_first(a, b)
+
+## 捞网用：近的排前头，其余同上
+func _nearer_first(a: Tile, b: Tile) -> bool:
+	var da := _flat_distance(a)
+	var db := _flat_distance(b)
+	if da != db: return da < db
+	return _cell_first(a, b)
+
+func _flat_distance(tile: Tile) -> float:
+	return Vector2(tile.global_position.x - character.global_position.x, tile.global_position.z - character.global_position.z).length()
+
+func _cell_first(a: Tile, b: Tile) -> bool:
+	var ca := to_cell(a.global_position)
+	var cb := to_cell(b.global_position)
+	if ca.y != cb.y: return ca.y < cb.y
+	return ca.x < cb.x
+
+## 铜钱：买路。离主角 radius 格（按格子算）以内的空障碍让开，变成普通格；搁着东西的桩不动。
+## 只改 Tile 节点自己的类型，和 _adjust_springs 一个办法：障碍自己会沉下去（tile.gd 每帧按类型算高度）
+func _open_walls(radius: float) -> void:
+	var here := _player_cell()
+	var opened := 0
+	for cell in _cell_tiles:
+		var t: Tile = _cell_tiles[cell]
+		if cell == here or not t.is_blocked() or t.object != null: continue
+		if Vector2(cell - here).length() > radius + 0.01: continue
+		t.tile_type = Tile.TileType.NORMAL
+		t.update_color()
+		opened += 1
+	if opened == 0: popup("身边没有挡路的障碍")
+	update_tiles_color()
 
 ## 不走过去，把那一格上的灯收过来（钓竿、水车用）
 func collect_remote(tile: Tile) -> void:
@@ -659,7 +777,7 @@ func collect_remote(tile: Tile) -> void:
 	if not lamps_dealt() and not end_portal_instance.is_active:
 		gain_credits()
 
-## 在主角身边刷一件道具（铜钱用）。不再刷出铜钱，免得一个变两个、两个变四个
+## 在主角身边刷一件道具（货郎的技能用；铜钱以前也用它）。不再刷出铜钱，免得一个变两个、两个变四个
 func spawn_item_near() -> void:
 	var pool: Array = available_upgrades.filter(func(u): return u.effect != ObjectResource.ObjectEffect.SpawnItems)
 	if pool.is_empty(): return
@@ -812,12 +930,15 @@ func reset_upgrades():
 	temporary_mov_distance = 0.0
 	credits_gain = BASE_CREDITS_GAIN
 	upgrade_chance = BASE_UPGRADE_CHANCE
+	keep_combo = false
+	item_busy = false
 
 
 func load_level(level: LevelResource):
 	upgrade_random.rate = upgrade_chance
 	level_serial += 1
 	level_ready = false
+	_clear_twists()
 
 	current_level = level
 	if is_endless(): level_label.text = str("长夜 · 第 ", current_level_index + 1, " 更")
@@ -833,6 +954,9 @@ func load_level(level: LevelResource):
 		grid.load_generated(BoardGen.generate(current_level_index, endless_rng))
 	else:
 		grid.load_map(current_level.map)
+		# 谜题关的脆格断了不长回：过去就断，才是真的单向门
+		if not level.brittle_regrows:
+			for t in grid.tiles.values(): t.regrows = false
 
 	colors.base_color = level.base_color
 	fish_before_end_portal = maxi(1, int(round(level.fish_before_end_portal * ruleset.lamp_scale)))
@@ -844,6 +968,8 @@ func load_level(level: LevelResource):
 	# 道具的效果、踩空的次数都从这一关重新算
 	level_reach_bonus = 0.0
 	held_lamps = ruleset.hold_lamps if ruleset != null else 0
+	# 谜题关不带手里的灯：它是帮着过关的，放在要踩的空格上连击不断、还算收了一盏，会把道具的锁顶掉。谜题关里道具是唯一的钥匙
+	if level.puzzle: held_lamps = 0
 	_placed.clear()
 	if held_lamps > 0:
 		character.make_held_label(character_moves_font())
@@ -853,6 +979,14 @@ func load_level(level: LevelResource):
 	level_missteps = 0
 	level_max_combo = 0.0
 	level_start_score = score
+	# 步数上限：谜题关按这一关自己带的步数给（加上难度档的加减），进来就是满的——步数带过关的档带着很少的步数进来会无解；
+	# 别的关是角色的步数加难度档的加减
+	if not is_endless() and level.puzzle and level.max_moves_left > 0:
+		# 简单档平时多 3 步，谜题关只多 2 步（tools/puzzle_solver.gd 一个算法）
+		max_moves_left = maxi(level.max_moves_left + mini(ruleset.moves_add, 2), 1)
+		moves_left = max_moves_left
+	else:
+		max_moves_left = _base_max_moves()
 	level_start_moves = moves_left
 	current_deal = {}
 	_roll_wind()
@@ -874,6 +1008,9 @@ func load_level(level: LevelResource):
 	var dealt := false
 	if ruleset != null and ruleset.lamp_mode == Ruleset.LampMode.DEALT:
 		dealt = await place_deal(level)
+
+	# 这一关自己的规矩（更鼓、追影）：鼓和影子在幕布掀开之前就摆好
+	_setup_twists(level)
 
 	update_tiles_color()
 	update_moves_left()
@@ -921,6 +1058,18 @@ func current_board() -> Dictionary:
 		_cell_tiles[cell] = t
 	return {"cells": cells, "portal": to_cell(character.target_tile.global_position) if false else to_cell(end_portal_instance.global_position), "start": to_cell(character.target_tile.global_position)}
 
+## 排查用：现在棋盘在引擎里的格子坐标（current_board 的那一套）和按字符画解析出来的差在哪
+func debug_board_cells() -> String:
+	var b := current_board()
+	var lo := Vector2i(9999, 9999)
+	var hi := Vector2i(-9999, -9999)
+	for c in b.cells:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	return "%s｜引擎：x %d..%d、y %d..%d，共 %d 格，起点 %s（在格子里：%s），水车 %s（在格子里：%s）｜主角实际站的那一格 %s" % [
+		current_level.level_name, lo.x, hi.x, lo.y, hi.y, b.cells.size(), str(b.start), str(b.cells.has(b.start)), str(b.portal), str(b.cells.has(b.portal)),
+		str(to_cell(character.target_tile.global_position))]
+
 ## 格子坐标 → 那一格的 Tile（current_board 记下的对应关系）
 func tile_at_cell(cell: Vector2i) -> Tile:
 	return _cell_tiles.get(cell)
@@ -929,6 +1078,10 @@ func tile_at_cell(cell: Vector2i) -> Tile:
 func to_cell(world: Vector3) -> Vector2i:
 	var g := grid.world_to_grid_position(world)
 	return Vector2i(int((roundi(g.x * 2.0) - _cell_parity.x) / 2.0), int((roundi(g.y * 2.0) - _cell_parity.y) / 2.0))
+
+## 这一步数上限：角色的步数加这一档的加减（至少 1）。谜题关例外，用关卡自己带的（load_level）
+func _base_max_moves() -> int:
+	return maxi(Game.selected_character.max_moves_left + ruleset.moves_add, 1)
 
 ## 角色本身能跳多远（不算连击、道具）：游戏里原来的那个数，加上这一档给加的（Ruleset.reach_add，简单档是 0.7）。
 ## 真跳的时候（reset_upgrades）和摆棋的时候（deal_options）用的都是它，摆出来的路线才真的是人跳得到的
@@ -949,6 +1102,9 @@ func deal_options(lamps: int) -> Dictionary:
 ## 摆一局河灯：巡夜里每一关是固定的一局（练的就是它），长夜每次现摆。摆好了返回 true
 func place_deal(level: LevelResource) -> bool:
 	var board := current_board()
+	# 谜题关：灯和道具是关卡自己画在字符画上的，不生成（见 _place_authored）
+	if not is_endless() and level.puzzle:
+		return await _place_authored(level, board)
 	var seed_value := _level_seed(level)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -956,8 +1112,12 @@ func place_deal(level: LevelResource) -> bool:
 	var base: Dictionary = BoardGen.endless_opt(current_level_index, n) if is_endless() else BoardGen.campaign_opt(current_level_index, n)
 	# 摆一局，有风向的规矩时连风向一起定：头一个方向摆不出来就换一个方向（见 BoardGen.deal_tiered）。
 	# 挑头一个方向要避开上一关头一个试的方向，换方向的时侯尽量避开上一关最后刮的风，都从记下来的表里取
-	var picked := BoardGen.deal_tiered(board, base, ruleset, seed_value, _wind_initial.get(current_level_index - 1, Vector2i.ZERO),
-		_wind_by_level.get(current_level_index - 1, Vector2i.ZERO))
+	# 岔路的图每条道各摆一条路线；带着规矩的关（更鼓、追影）要求最后一盏灯够得着水车（限时的时候走回去那一段是致命的）。
+	# 道是按字符画的行（列）写的，这儿棋盘的格子坐标是另一套（以棋盘为中点、可能带半个）：先对一下起点在两套里各是第几行，把道挪过去
+	var lanes := _lanes_on_board(level, board)
+	var picked := BoardGen.deal_board(board, base, lanes, level.lanes_by_column, ruleset, seed_value,
+		_wind_initial.get(current_level_index - 1, Vector2i.ZERO), _wind_by_level.get(current_level_index - 1, Vector2i.ZERO),
+		not level.twists.is_empty())
 	var d: Dictionary = picked.deal
 	# 规矩"补给格"：按档增减。先按原样摆一次棋拿到路线，再动路线以外的格子——路线上的格子一个都不碰，
 	# 那条"一步不错就能收齐"的路才还是原来的样子
@@ -970,23 +1130,18 @@ func place_deal(level: LevelResource) -> bool:
 	wind_dir = picked.wind
 	_wind_by_level[current_level_index] = wind_dir
 	if rule_hud != null: rule_hud.show_wind(wind_dir)
-	fish_before_end_portal = int(d.lamps)
+	fish_before_end_portal = int(picked.lamps)        # 岔路：水车只收一条道的灯数
 	var route: Array = d.route
 	var kinds: Array = d.kinds
 	var fallback: ObjectResource = _thing_resources.get(BoardGen.Thing.BOX, _thing_resources.get(BoardGen.Thing.LAMP))
 	# 一件隔一帧落下：落灯的水声是一串，不是一声响。幕布这时是全遮住的，摆的过程看不见，所以只隔一帧不再多等
 	#（原来隔 0.05 秒，最大的一关要多等一秒多）
 	for i in route.size():
-		var tile: Tile = _cell_tiles.get(route[i])
-		if tile == null: continue
-		var res: ObjectResource = _thing_resources.get(kinds[i], fallback)
-		if res == null: continue
-		var fish := FISH.instantiate() as Fish
-		add_child(fish)
-		fish.global_position = tile.global_position
-		tile.object = fish
-		fish.load_resource(res)
-		fish.is_upgrade = res.effect != ObjectResource.ObjectEffect.None
+		_place_thing(_cell_tiles.get(route[i]), _thing_resources.get(kinds[i], fallback), fallback)
+		await get_tree().process_frame
+	# 岔路：别的道上的东西照着摆上去（不计在 current_deal.route 里：那条还是头一条道的）
+	for e in picked.extras:
+		_place_thing(_cell_tiles.get(e.cell), _thing_resources.get(e.kind, fallback), fallback)
 		await get_tree().process_frame
 	current_deal = d
 	# 步数没带满进来：在路线以外的空格子上放一个蒸笼
@@ -998,6 +1153,69 @@ func place_deal(level: LevelResource) -> bool:
 			free[0].object = heart
 			heart.global_position = free[0].global_position
 	return true
+
+## 谜题关：灯和道具照关卡画在字符画上的摆（一格一件，见 BoardGen.MAP_THINGS），不经过生成器。
+## 水车要的盏数就是画了几盏灯。没有现成的路线；关卡里存的那条解法（LevelResource.solution，求解器算的）
+## 留给真机机器人和测试照着走。摆不出来这回事不存在：画了什么就摆什么
+func _place_authored(level: LevelResource, board: Dictionary) -> bool:
+	var drawn := BoardGen.authored_deal(BoardGen.parse_map(level.map))
+	var shift := _map_shift(level, board)
+	var fallback: ObjectResource = _thing_resources.get(BoardGen.Thing.LAMP)
+	var d := {"route": [], "kinds": [], "lamps": drawn.lamps, "extras": [], "authored": true, "things": {}, "solution": []}
+	for c in drawn.things:
+		d.things[c + shift] = drawn.things[c]
+	for c in level.solution:
+		d.solution.append(c + shift)
+	# 一件隔一帧落下（和生成的一局一样）
+	for c in d.things:
+		_place_thing(_cell_tiles.get(c), _thing_resources.get(d.things[c], fallback), fallback)
+		await get_tree().process_frame
+	fish_before_end_portal = int(d.lamps)
+	current_deal = d
+	return true
+
+## 字符画里的格子挪到棋盘的格子坐标上要加多少（棋盘是整个居中摆的，横竖各差几格不一定一样）
+func _map_shift(level: LevelResource, board: Dictionary) -> Vector2i:
+	var map_start := Vector2i(-1, -1)
+	for y in level.map.size():
+		var x: int = level.map[y].find("S")
+		if x >= 0:
+			map_start = Vector2i(x, y)
+			break
+	if map_start.x < 0: return Vector2i.ZERO
+	# 起点那一格按关卡自己的起点算（grid.start_tile），不按主角现在站的那一格：调试的时侯会把主角挪到别处再摆东西。
+	# 棋盘是居中摆的，引擎里的格子坐标可正可负，别拿"是不是负数"当有没有起点的记号
+	var start_cell: Vector2i = to_cell(grid.start_tile.global_position) if grid.start_tile != null else board.start
+	return start_cell - map_start
+
+## 关卡的道（LevelResource.lanes，按字符画的行号或者列号）换算成现在棋盘的格子坐标：起点在字符画里是第几行（列），
+## 在棋盘上又是第几行（列），差多少就都挪多少
+func _lanes_on_board(level: LevelResource, board: Dictionary) -> Array:
+	var out: Array = []
+	if level.lanes.is_empty(): return out
+	var map_start := Vector2i(-1, -1)
+	for y in level.map.size():
+		var x: int = level.map[y].find("S")
+		if x >= 0:
+			map_start = Vector2i(x, y)
+			break
+	if map_start.x < 0: return level.lanes
+	var shift: int = (board.start.x - map_start.x) if level.lanes_by_column else (board.start.y - map_start.y)
+	for span in level.lanes:
+		out.append(span + Vector2i(shift, shift))
+	return out
+
+## 把一样东西放到一格上（摆棋用）。tile 是空的、或者不认得这是什么东西，就摆一个后备的
+func _place_thing(tile: Tile, res: ObjectResource, fallback: ObjectResource) -> void:
+	if tile == null: return
+	if res == null: res = fallback
+	if res == null: return
+	var fish := FISH.instantiate() as Fish
+	add_child(fish)
+	fish.global_position = tile.global_position
+	tile.object = fish
+	fish.load_resource(res)
+	fish.is_upgrade = res.effect != ObjectResource.ObjectEffect.None
 
 ## 按档增减补给格（规矩"补给格"）。delta 大于 0：把路线以外的普通格改成补给格；小于 0：把路线以外的补给格改回普通格。
 ## 只动 Tile 节点自己的类型；摆棋用的那张表（current_board() 每次现读格子）不用单独同步
@@ -1032,6 +1250,8 @@ func _load_thing_resources() -> void:
 		BoardGen.Thing.BOX: "res://resources/upgrades/chest.tres",
 		BoardGen.Thing.WHEEL: "res://resources/upgrades/portal.tres",
 		BoardGen.Thing.COIN: "res://resources/upgrades/clover.tres",
+		BoardGen.Thing.CANE: "res://resources/upgrades/cane.tres",
+		BoardGen.Thing.NET: "res://resources/upgrades/magnet.tres",
 	}
 	for kind in paths:
 		if ResourceLoader.exists(paths[kind]):
@@ -1112,7 +1332,7 @@ func _place_target() -> Tile:
 			best = t
 	return best
 
-## 站在 from 上（连击、草鞋都和现在一样）跳到 to 够不够得着
+## 站在 from 上（连击、纸伞都和现在一样）跳到 to 够不够得着
 func _reach_between(from: Tile, to: Tile) -> bool:
 	var a := Vector2(from.global_position.x, from.global_position.z)
 	var b := Vector2(to.global_position.x, to.global_position.z)
@@ -1136,6 +1356,10 @@ func _roll_wind() -> void:
 			_wind_initial[i] = BoardGen.level_initial_wind(seed_value, _wind_initial.get(i - 1, Vector2i.ZERO))
 			if is_endless(): break
 		wind_dir = _wind_by_level.get(current_level_index, _wind_initial[current_level_index])
+	# 谜题关自己定了风向的（LevelResource.wind）：照它刮。只在这一档有风向这条规矩的时侯才算：reach_toward 只看风向是不是零，
+	# 没有这条规矩的档要是留着一个风向，顺风多半格、逆风少半格就悄悄生效了（求解器按无风算，和真游戏对不上）
+	var lv: LevelResource = current_level
+	if not is_endless() and lv != null and lv.wind != Vector2i.ZERO and ruleset != null and ruleset.wind: wind_dir = lv.wind
 	if rule_hud != null: rule_hud.show_wind(wind_dir)
 
 ## 第 i 关（从 0 数起）摆河灯的种子：关卡文件里写了就用它，没写按序号来
@@ -1160,10 +1384,135 @@ func _can_light_lamps() -> bool:
 ## 教程卡片开着、结算面板出来了的时侯 night_on 本来就是假的
 func _candle_burning() -> bool:
 	if night_hold: return false
+	return _player_can_act()
+
+## 人这会儿能不能玩：这一关载入完了、没出结算面板、教程卡片和提示条都没开着、暂停菜单没开。
+## 夜巡的蜡烛、关卡的规矩（更鼓、追影）都按它算：人没法玩的时侯，时间不走
+func _player_can_act() -> bool:
 	if not level_ready or final_score_control.visible: return false
 	if tutorial != null and (tutorial.card_open() or tutorial.hinting()): return false
 	if menu != null and menu.visible: return false
 	return true
+
+## 关卡的规矩（更鼓、追影）的时间该不该走
+func _time_flows() -> bool:
+	if twist_hold or twist_failed: return false
+	return _player_can_act()
+
+## 规矩"更鼓"：时间一秒一秒地少。时间到了还没进水车就是没守得住
+func _tick_drum(delta: float) -> void:
+	if drum_total <= 0.0: return
+	drum_left = maxf(drum_left - delta, 0.0)
+	if rule_hud != null: rule_hud.set_drum(drum_left / drum_total, drum_left)
+	if drum_left <= 0.0:
+		_twist_fail("更鼓响了")
+
+## 规矩"追影"：影子按时间踩着脚印追（道理和 BoardSim._tick_shadow 一样）。
+## 它追到第 i 个脚印（从 0 数）是在第 shadow_delay + (i + 1) * shadow_pace 秒；-1 是还没出发，在起点。
+##   它追到主角正站着的那一格（主角没在跳），就是追上了
+##   主角一跳正好落在它那一格，也算（见 handle_movement）
+## 脚印到头了（主角还没跳走）它就停在最后一个脚印上等着：主角还站在那儿，就是被追上了
+func _tick_shadow(delta: float) -> void:
+	if shadow_pace <= 0.0: return
+	shadow_clock += delta
+	while shadow_at + 1 < shadow_path.size():
+		if shadow_clock < shadow_delay + float(shadow_at + 2) * shadow_pace: break
+		shadow_at += 1
+		_shadow_step()
+		if twist_failed: return
+	if shadow_at >= 0 and shadow_at == shadow_path.size() - 1 and _player_cell() == shadow_path[shadow_at]:
+		_shadow_catch()
+
+## 影子追到了下一个脚印：挪过去；那一格上主角正站着（没在跳）就是追上了
+func _shadow_step() -> void:
+	var cell: Vector2i = shadow_path[shadow_at]
+	var tile := tile_at_cell(cell)
+	if tile != null: _shadow_hop_to(tile)
+	if cell == _player_cell(): _shadow_catch()
+
+## 主角现在站着的格子（正在跳的时侯是它落点那一格；影子只追站着不动的人，所以要另外看是不是在跳）
+func _player_cell() -> Vector2i:
+	return to_cell(character.target_tile.global_position)
+
+func _shadow_catch() -> void:
+	if character.is_jumping: return          # 人已经跳起来了，影子扑了个空
+	_twist_fail("被影子追上了")
+
+## 影子从这一格跳到那一格：和主角一样跳一下（矮一点）
+func _shadow_hop_to(tile: Tile) -> void:
+	if shadow_figure == null: return
+	var from := shadow_figure.global_position
+	var to := tile.global_position
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if shadow_figure == null: return
+		shadow_figure.global_position = from.lerp(to, t) + Vector3.UP * sin(t * PI) * 0.8, 0.0, 1.0, 0.3)
+
+## 没守得住（更鼓响了、被影子追上了）：时钟都停下，出结算面板，标题上写原因
+func _twist_fail(title: String) -> void:
+	if twist_failed or final_score_control.visible: return
+	twist_failed = true
+	fail_title = title
+	popup(title)
+	end_game()
+
+## 摆好这一关的规矩（关卡文件里的 twists）：按这一档的松紧换算，把画面上的东西（鼓、影子）摆出来
+func _setup_twists(level: LevelResource) -> void:
+	_clear_twists()
+	if ruleset == null: return
+	var drum := level.twist("drum") as TwistDrum
+	if drum != null:
+		drum_total = drum.seconds_for(ruleset)
+		drum_left = drum_total
+	var shadow := level.twist("shadow") as TwistShadow
+	if shadow != null:
+		shadow_pace = shadow.pace_for(ruleset)
+		shadow_delay = shadow.delay
+		shadow_figure = _make_shadow_figure()
+		add_child(shadow_figure)
+		shadow_figure.global_position = character.global_position + _shadow_start_offset()
+	if rule_hud != null:
+		rule_hud.show_drum(drum_total > 0.0)
+		if drum_total > 0.0: rule_hud.set_drum(1.0, drum_left)
+
+## 把上一关的规矩收掉（影子撤走、鼓收起来、时钟归零）。每次载入关卡的开头调
+func _clear_twists() -> void:
+	if shadow_figure != null and is_instance_valid(shadow_figure): shadow_figure.queue_free()
+	shadow_figure = null
+	drum_total = 0.0
+	drum_left = 0.0
+	shadow_path = []
+	shadow_pace = 0.0
+	shadow_delay = 0.0
+	shadow_clock = 0.0
+	shadow_at = -1
+	twist_failed = false
+	fail_title = ""
+
+## 影子还没出发的时侯站在哪儿：主角身后偏左的半格水面上（和主角站在同一格会被主角挡住，看不出这儿有个影子）
+func _shadow_start_offset() -> Vector3:
+	return Vector3(-0.42 * grid.tile_size.x, 0.0, 0.22 * grid.tile_size.y)
+
+## 影子：和主角一个样子的剪影（头、身子用的是主角现在的图），染成暗紫色：夜里的棋盘本来就暗，纯黑的影子看不出来；
+## 紫色和河灯的暖色分得开。会像别的精灵一样轻轻地抖
+func _make_shadow_figure() -> Node3D:
+	var fig := Node3D.new()
+	fig.name = "ShadowFigure"
+	for src in [character.head_sprite, character.body_sprite]:
+		var s := Sprite3D.new()
+		s.transform = character.sprite_container.transform * src.transform
+		s.texture = src.texture
+		s.sorting_offset = src.sorting_offset
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/wobbly.gdshader")
+		m.set_shader_parameter("texture_albedo", src.material_override.get_shader_parameter("texture_albedo"))
+		m.set_shader_parameter("texture_flow_map", src.material_override.get_shader_parameter("texture_flow_map"))
+		m.set_shader_parameter("color", Color(0.40, 0.27, 0.66))
+		m.set_shader_parameter("alpha", 0.92)
+		s.material_override = m
+		fig.add_child(s)
+	fig.scale = character.scale
+	return fig
 
 ## 夜巡：蜡烛烧完了。离主角最远的那盏灯灭掉。河灯是摆好的一局、水车要的盏数不变：剩下的灯不够了，
 ## 手里也没有、技能也点不出来，这一关就守不住了
@@ -1193,7 +1542,7 @@ func _night_fail() -> void:
 	if level_serial != serial or final_score_control.visible: return
 	if is_inside_tree(): end_game()
 
-## 左上角的旗子（风向）和蜡烛（夜巡）。放在界面层的最底下：教程卡片压暗的时侯它们也一起暗下去
+## 右上角的旗子（风向）和蜡烛（夜巡）。放在界面层的最底下：教程卡片压暗的时侯它们也一起暗下去
 func _add_rule_hud() -> void:
 	rule_hud = RuleHud.new()
 	rule_hud.name = "RuleHud"
@@ -1324,8 +1673,11 @@ func end_game():
 	moves_left = 0
 	night_on = false
 
-	# 不再上传到网上的排行榜，只和本机的最好成绩比。半路调过难度的，记在这一局用过的最低一档名下
-	var run_key := Game.record_run(Game.selected_character, score, current_level_index + 1, run_ruleset)
+	# 不再上传到网上的排行榜，只和本机的最好成绩比。半路调过难度的，记在这一局用过的最低一档名下。
+	# 试玩局（直接从某一关打起的）不记
+	var run_key := ""
+	if not practice:
+		run_key = Game.record_run(Game.selected_character, score, current_level_index + 1, run_ruleset)
 
 	final_score_control.set_visible(true)
 	# 结算的标题（灯火熄了 / 守到天明）和左上角的关卡标签在同一个位置，叠在一起看不清：出结算的时候把关卡标签藏起来
@@ -1334,7 +1686,8 @@ func end_game():
 	final_score_control.completed.set_visible(false)
 	if is_endless(): final_score_control.game_over.text = str("长夜未尽
 守到了第 ", current_level_index + 1, " 更")
-	else: final_score_control.game_over.text = "灯火暗了"
+	# 是更鼓、追影没守住的，标题上写原因
+	else: final_score_control.game_over.text = fail_title if fail_title != "" else "灯火暗了"
 	_fill_game_over()
 	final_score_control.animate()
 
@@ -1361,7 +1714,7 @@ func _over_note_text() -> String:
 		text += "　　再守这一关还剩 %d 次" % (ruleset.retry_max - level_retries)
 	return text
 
-## 换一档难度：delta 是 +1（高一档）或 -1（低一档）。记进存档（下一局也用它），左上角的旗子、蜡烛跟着换。
+## 换一档难度：delta 是 +1（高一档）或 -1（低一档）。记进存档（下一局也用它），右上角的旗子、蜡烛跟着换。
 ## 到头了（已经是最高或最低一档）就什么都不做，返回 false。这一关要不要从头来由调用的人决定
 func change_difficulty(delta: int) -> bool:
 	var i := Game.rulesets.find(ruleset)
@@ -1421,8 +1774,8 @@ func attract_fishes():
 	var char_pos = grid.world_to_grid_position(character.global_position)
 	var tiles = grid.get_fish_tiles()
 	if tiles.size():
-		tiles.shuffle()
-		tiles.sort_custom(func(a,b): return a.global_position.distance_to(character.global_position) < b.global_position.distance_to(character.global_position))
+		# 离主角近的先挪，一样近的按格子排（先上后下、先左后右）：回回一样，谜题才算得出来
+		tiles.sort_custom(_nearer_first)
 		for tile in tiles:
 			var f := tile.object as Fish
 			if not f: continue

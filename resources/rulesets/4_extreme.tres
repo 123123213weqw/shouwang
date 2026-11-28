@@ -29,3 +29,5 @@ night_watch = true
 night_seconds = 30.0
 night_every = 6.0
 night_gain = 3.0
+twist_time_mul = 0.7
+twist_chase_mul = 0.8
