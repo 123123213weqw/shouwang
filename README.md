@@ -706,7 +706,7 @@ SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all                 # 以后和�
 | `a7 stage <1\|2\|3> [秒数] [每秒几张]` | 录一段游戏里的背景：进游戏、在棋盘上跳几下，帧取回到 `builds/stage/<布局>/` |
 | `a7 versus <1..5> [秒数] [每秒几张]` | 录一局对战（1 抢灯、2 追影、3 夺岸、4 轮战、5 对弈），主角交给机器人打，帧取回到 `builds/versus/<编号>/` |
 | `a7 puzzles`、`a7 pbots`、`a7 recordpuzzle` | 谜题关的三道检查和录像，见上面「谜题关」 |
-| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 关卡把关 → 谜题把关 → 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
+| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 关卡把关 → 谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
 | `a7 export`、`a7 fetch` | 导出 Linux 可执行文件（日志里有报错就不出包）；取回到 `builds/linux/shouwang.x86_64` |
 | `a7 smoke <步骤文件>` | 试跑导出来的可执行文件。`steps_export.txt` 是导出包自检：四档难度、道具、旗子和蜡烛这些按路径读的资源在包里都读得到 |
 | `a7 clean` | 删掉服务器上这个标签的目录 |
@@ -740,7 +740,7 @@ tools/playtest/agent.sh a7 drive tools/playtest/steps_twists.txt twists
 tools/playtest/agent.sh a7 twists 60 13        # 不开游戏：每关摆不摆得出、照路线走能不能过、随手玩每步想 2/4/6/8 秒各能过多少
 ```
 
-谜题关（第 3 关起）三道检查，`all` 里都带着跑：
+谜题关（第 3 关起）的三道检查，`all` 里都带着跑：
 
 ```bash
 tools/playtest/agent.sh a7 puzzles                # 不开游戏：第 3 到 18 关四档各量一遍——解得出、每把钥匙必需、不动脑的输、活路宽度
