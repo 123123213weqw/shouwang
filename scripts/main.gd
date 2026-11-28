@@ -11,6 +11,8 @@ class_name Main extends Node3D
 @onready var character_moves_left_label: Label3D = $Character/SpriteContainer/CharacterMovesLeftLabel
 @onready var unlock_control_container: UnlockControlContainer = $CanvasLayer/Control/UnlockControlContainer
 @onready var final_score_control: FinalScoreControl = $CanvasLayer/Control/FinalScoreControl
+@onready var pause_menu: Control = $CanvasLayer/Control/Menu
+@onready var hud_return_button: Button = $CanvasLayer/Control/HudReturnButton
 @onready var leader_board_container_control: LeaderBoardContainerControl = $CanvasLayer/Control/FinalScoreControl/LeaderBoardContainerControl
 @onready var water: MeshInstance3D = $Water
 
@@ -44,6 +46,18 @@ const BASE_CREDITS_GAIN := 0.6
 const BASE_UPGRADE_CHANCE := 0.1
 
 var ruleset: Ruleset                 # 这一局用的难度（标题页里选的）
+var versus: VersusBase               # 对战类的玩法（scripts/versus/）：进了对战的局才有，平时是空
+var free_moves := false               # 跳格子不花步数。对战里有的玩法这样
+
+## 技能选目标：有的技能要在棋盘上自己挑一格（守夜人点灯、钓叟收灯）。按下技能先进这个状态，
+## 候选格子亮起来；方向键在候选之间挪，A / 空格 确认，B / Esc 取消（选的时候不扣充能）。
+## 鼠标直接点候选格子也算确认。选够了才算用掉
+enum Aim { NONE, PLACE, COLLECT }
+var aiming := Aim.NONE
+var aim_left := 0                    # 还要选几格
+var aim_list: Array = []             # 现在能选的格子
+var aim_index := 0                   # 方向键选中的是第几个
+var _aim_label: Label
 var current_deal: Dictionary = {}    # 开局摆好的那一局（河灯开局摆好的档里用）；空 = 这一关是边收边刷的
 var _thing_resources: Dictionary = {}   # 摆棋时路线上每样东西用哪个资源（键是 BoardGen.Thing 的编号）
 var _cell_tiles: Dictionary = {}        # 格子坐标（整数）→ Tile
@@ -103,6 +117,7 @@ func is_endless() -> bool:
 
 ## 这一局的第一关
 func first_level() -> LevelResource:
+	if versus != null: return versus.first_level()
 	if is_endless(): return endless_level(0)
 	return levels[current_level_index]
 
@@ -187,15 +202,27 @@ var water_strength := 0.0
 
 func _ready() -> void:
 	upgrade_random = FixedRandom.new()
-	ruleset = Game.ruleset
-	if ruleset == null: ruleset = Ruleset.new()
+	# 对战类的玩法：选了哪一个记在 Game.versus 里，没选就是空。它得在载入关卡之前就挂上
+	versus = VersusBase.create(Game.versus)
+	# 对战的局不套标题页上选的难度（步数的加减、风向、夜巡、手里的灯都不算数）：每种对战自己的数在 resources/versus/ 里。
+	# 所以给它一套什么都不开的规矩；摆河灯照旧是开局摆好
+	if versus != null:
+		ruleset = Ruleset.new()
+		ruleset.hold_per_coin = 0            # 铜钱不给手里的灯
+	else:
+		ruleset = Game.ruleset
+		if ruleset == null: ruleset = Ruleset.new()
 	run_ruleset = ruleset
+	if versus != null: add_child(versus)
 	_load_thing_resources()
 	# 新手教程放在界面层的最后面，画在所有界面之上
 	tutorial = Tutorial.new()
 	tutorial.name = "Tutorial"
 	tutorial.main = self
 	$CanvasLayer/Control.add_child(tutorial)
+	hud_return_button.pressed.connect(_open_pause_menu)
+	for overlay in [pause_menu, final_score_control, tutorial.card, SceneManager.scene_transition_control]:
+		overlay.visibility_changed.connect(_update_hud_return_visibility)
 	endless_rng.randomize()
 	character.moved.connect(handle_movement)
 
@@ -230,6 +257,23 @@ func _ready() -> void:
 	start_time = get_time()
 
 
+## 关卡左上角的"返回"：先把暂停菜单叫出来，退不退在菜单里选。
+## 不直接回标题页：手柄的 A 既是放技能又是点光标停着的按钮，光标停在它上面的时侯想放技能，一局就没了
+func _open_pause_menu() -> void:
+	if pause_menu == null or pause_menu.visible: return
+	if tutorial != null and tutorial.card_open(): return      # 新手卡片开着：和按 Esc 一样，先不动
+	pause_menu.visible = true
+
+func _update_hud_return_visibility() -> void:
+	hud_return_button.visible = (
+		level_ready
+		and not pause_menu.visible
+		and not final_score_control.visible
+		and not tutorial.card_open()
+		and not SceneManager.scene_transition_control.visible
+	)
+
+
 func _input(event: InputEvent) -> void:
 	#if event.is_action_pressed("ui_up"):
 		#next_level()
@@ -239,11 +283,36 @@ func _input(event: InputEvent) -> void:
 		#gain_combo(1)
 	#if event.is_action_pressed("ui_left"):
 		#reset_combo()
-	if event.is_action_pressed("Power"):
+	if aiming != Aim.NONE:
+		# 选目标的时候：方向键在候选之间挪，A / 空格 确认，B / Esc 取消
+		if event.is_action_pressed("ui_cancel"):
+			aim_cancel()
+			return
+		if event.is_action_pressed("Power") and can_use_skill():
+			aim_confirm()
+			return
+		if event.is_action_pressed("MoveRight") or event.is_action_pressed("MoveBack"):
+			aim_step(1)
+			return
+		if event.is_action_pressed("MoveLeft") or event.is_action_pressed("MoveForward"):
+			aim_step(-1)
+			return
+		return
+	if event.is_action_pressed("Power") and can_use_skill():
 		trigger_active_effect()
 	# 放一盏手里的灯（键盘 E，手柄 X）。只有这一档给了手里的灯才管用
 	if event.is_action_pressed("PlaceLamp"):
 		place_lamp()
+
+## 现在能不能放技能。手柄的 A 键既是"放技能"，又是"点屏幕上的按钮"（见 pad_adapter）：
+## 不拦一下的话，在暂停菜单、结算面板、新手卡片上按 A 想确认，技能会被顺带放掉。
+## 菜单开着的时候不放；手柄的光标（或者鼠标）正停在某个按钮上、要按的是那个按钮，也不放
+func can_use_skill() -> bool:
+	if final_score_control.visible: return false
+	if tutorial != null and tutorial.card_open(): return false
+	if pause_menu != null and pause_menu.visible: return false      # 暂停菜单（场景里的 Menu）：在它上面按 A 是点按钮
+	if get_viewport().gui_get_hovered_control() is BaseButton: return false
+	return true
 		
 func load_character(res: CharacterResource):
 	max_combo += res.max_combo
@@ -267,6 +336,7 @@ func load_character(res: CharacterResource):
 
 		
 func next_level():
+	if versus != null and versus.next_board(): return      # 对战：接下来怎样由它定
 	print("Level ", current_level_index, " : ", get_time() - start_time)
 	start_time = get_time()
 	current_deal = {}
@@ -348,6 +418,8 @@ func _add_pause_stepper() -> void:
 	# 多了一行：行间距从 35 收到 24，16:9 的画面（逻辑高度只有 648）里整列才放得下
 	menu.buttons_container.add_theme_constant_override("separation", 24)
 	pause_stepper.stepped.connect(_on_pause_stepped)
+	# 对战的局不分难度（它自己的数在 resources/versus/ 里）：菜单里不放这一行
+	pause_stepper.visible = versus == null
 	# 换了难度以后这一关在菜单背后从头载入，说明等按了"继续"再弹（菜单开着的时候弹在棋盘上，被压暗的板子挡着看不见）
 	menu.resume_game_button.pressed.connect(func() -> void:
 		if _pending_note == "": return
@@ -456,13 +528,24 @@ func update_tiles_color():
 		if wind_dir != Vector2i.ZERO:
 			in_reach = tile_pos.distance_to(character_pos) / grid.tile_size.x <= reach_toward(character_pos, tile_pos)
 		# 步数是 0 以后，只有不花步数的格子还能跳
-		var affordable = moves_left > 0 or step_is_free(tile)
+		var affordable = free_moves or moves_left > 0 or step_is_free(tile)
 		tile.is_available = not item_busy and tile.is_landable() and (not tile.object or tile.object.is_available()) and tile != character.target_tile and (in_reach or tile == back_tile) and affordable
 		tile.update_color()
 		tile.is_last_position = false
 	if active_control.is_charged and Game.selected_character.active_effect == CharacterResource.ActiveEffect.ReturnToLastPosition:
 		var tile = grid.get_tile(grid.world_to_grid_position(character.last_position))
 		if tile: tile.is_last_position = true
+	if versus != null: versus.filter_tiles()
+	if aiming != Aim.NONE:
+		# 选目标：只有候选格子亮，其中方向键选中的那个最亮。别人一格都不亮
+		aim_list = aim_candidates(aiming)
+		aim_index = clampi(aim_index, 0, maxi(aim_list.size() - 1, 0))
+		var chosen: Tile = aim_list[aim_index] if not aim_list.is_empty() else null
+		for tile in grid.tiles.values():
+			tile.is_available = aim_list.has(tile)
+			tile.is_hovered = tile == chosen
+			tile.aim_raise = 0.45 if tile == chosen else 0.0     # 选中的那一格抬起来、染成烛火色：一眼看出选的是哪个
+			tile.aim_pick = tile == chosen
 
 ## 现在能跳多远（格）：连击、纸伞都算上
 func _reach_now() -> float:
@@ -481,6 +564,7 @@ func can_jump_to(tile: Tile) -> bool:
 
 ## 跳到这一格花不花步数：上面有东西（灯、道具、开了的水车）都不花，还没用过的补给格也不花
 func step_is_free(tile: Tile) -> bool:
+	if free_moves: return true
 	if tile.object != null: return tile.object.is_available()
 	if tile.is_spring_ready(): return true
 	return portal_open_free()
@@ -497,6 +581,7 @@ func update_moves_left():
 	character_moves_left_label.text = str(moves_left)
 	
 func handle_movement():
+	if versus != null and versus.handle_landing(): return      # 对战：这个玩法自己处理落地
 	var serial := level_serial        # 这一跳落下时是哪一关：踩到水车会直接换关
 	temporary_mov_distance = 0.0
 
@@ -566,6 +651,7 @@ func handle_movement():
 	if not lamps_dealt() and not current_fish_count >= fish_before_end_portal:
 		gain_credits()
 
+	if versus != null: versus.after_landing()
 	is_free_move = false
 
 
@@ -939,9 +1025,11 @@ func load_level(level: LevelResource):
 	level_serial += 1
 	level_ready = false
 	_clear_twists()
+	_update_hud_return_visibility()
 
 	current_level = level
-	if is_endless(): level_label.text = str("长夜 · 第 ", current_level_index + 1, " 更")
+	if versus != null: level_label.text = versus.title()
+	elif is_endless(): level_label.text = str("长夜 · 第 ", current_level_index + 1, " 更")
 	else: level_label.text = str("第 ", current_level_index + 1, " 关 · ", level.level_name)
 
 	final_score_control.set_visible(false)
@@ -1006,7 +1094,7 @@ func load_level(level: LevelResource):
 
 	# 河灯：开局摆好的一局。摆不出来（不该发生）就退回边收边刷
 	var dealt := false
-	if ruleset != null and ruleset.lamp_mode == Ruleset.LampMode.DEALT:
+	if (versus == null or versus.uses_deal()) and ruleset != null and ruleset.lamp_mode == Ruleset.LampMode.DEALT:
 		dealt = await place_deal(level)
 
 	# 这一关自己的规矩（更鼓、追影）：鼓和影子在幕布掀开之前就摆好
@@ -1019,7 +1107,7 @@ func load_level(level: LevelResource):
 
 	await SceneManager.scene_transition_control.close()
 
-	if not dealt:
+	if not dealt and (versus == null or versus.uses_deal()):
 		# 边收边刷：步数没带满进来的话放一个蒸笼；再按关卡里的资源数刷灯
 		if moves_left < max_moves_left:
 			var heart_tile = grid.get_empty_tiles().pick_random()
@@ -1033,12 +1121,17 @@ func load_level(level: LevelResource):
 		update_tiles_color()
 
 	on_enter_level.emit()
-	# 第一次进游戏：关卡载入完了，先把玩法讲一遍（之后不再弹）
-	tutorial.maybe_show_rules()
+	if versus != null:
+		versus.on_level_ready()          # 对战：摆对手、开始计时。平时那套玩法说明不弹
+	else:
+		# 第一次进游戏：关卡载入完了，先把玩法讲一遍（之后不再弹）
+		tutorial.maybe_show_rules()
 	level_ready = true
-	# 这几条规矩各提示一次（手里的灯、步数带过关、风向、夜巡），看没看过记在存档里
-	tutorial.rule_hints()
-	if ruleset != null and ruleset.night_watch: night_on = true
+	_update_hud_return_visibility()
+	if versus == null:
+		# 这几条规矩各提示一次（手里的灯、步数带过关、风向、夜巡），看没看过记在存档里。对战的局没有这些规矩
+		tutorial.rule_hints()
+		if ruleset != null and ruleset.night_watch: night_on = true
 
 ## 现在棋盘上的格子，整理成 BoardGen 认的样子（格子坐标是整数，从 0 起）。
 ## 顺带记下每个坐标对应哪个 Tile，摆完东西好往格子上放
@@ -1097,6 +1190,7 @@ func deal_options(lamps: int) -> Dictionary:
 	opt = BoardGen.ruleset_opt(opt, ruleset, wind_dir)
 	var ch := Game.selected_character
 	opt.reach = BoardGen.reach_params(base_reach() + ch.max_move_distance, BASE_MOVE_PER_COMBO * ch.move_per_combo, BASE_MAX_COMBO_DISTANCE + ch.max_combo_move_distance)
+	if versus != null: versus.tune_deal(opt)          # 对战：摆法按它的规矩改
 	return opt
 
 ## 摆一局河灯：巡夜里每一关是固定的一局（练的就是它），长夜每次现摆。摆好了返回 true
@@ -1110,6 +1204,7 @@ func place_deal(level: LevelResource) -> bool:
 	rng.seed = seed_value
 	var n := maxi(1, int(round(level.fish_before_end_portal * ruleset.lamp_scale)))
 	var base: Dictionary = BoardGen.endless_opt(current_level_index, n) if is_endless() else BoardGen.campaign_opt(current_level_index, n)
+	if versus != null: versus.tune_deal(base)      # 对战：灯数、道具、带沟的道具、贴极限、绕路都按它自己的规矩改（数在 resources/versus/）
 	# 摆一局，有风向的规矩时连风向一起定：头一个方向摆不出来就换一个方向（见 BoardGen.deal_tiered）。
 	# 挑头一个方向要避开上一关头一个试的方向，换方向的时侯尽量避开上一关最后刮的风，都从记下来的表里取
 	# 岔路的图每条道各摆一条路线；带着规矩的关（更鼓、追影）要求最后一盏灯够得着水车（限时的时候走回去那一段是致命的）。
@@ -1261,6 +1356,7 @@ func _load_thing_resources() -> void:
 
 
 func restart():
+	if versus != null: versus.restart_match()      # 对战：先把上一局的胜负清掉
 	score = 0
 	score_display = 0.0
 	current_level_index = 0
@@ -1275,6 +1371,95 @@ func restart():
 	load_character(Game.selected_character)
 	reset_active_charges()
 
+
+## 现在能选哪些格子。PLACE 是身边够得着的空格子；COLLECT 是场上摆着的灯
+func aim_candidates(kind: Aim) -> Array:
+	if kind == Aim.COLLECT: return grid.get_fish_tiles()
+	var out: Array = []
+	var here: Tile = character.target_tile
+	for tile in grid.tiles.values():
+		if tile == here or tile.object or not tile.is_landable(): continue
+		if not can_jump_to(tile): continue       # 够不够得着连风向一起算（有风向的规矩时顺风远、逆风近）：放下去得真跳得到
+		out.append(tile)
+	return out
+
+## 进入选目标。能选的不止一格才进（只有一格没什么可挑的，也照样让玩家确认一下）；一格都没有返回 false
+func begin_aim(kind: Aim, count: int) -> bool:
+	aim_list = aim_candidates(kind)
+	if aim_list.is_empty(): return false
+	aiming = kind
+	aim_left = count
+	aim_index = 0
+	_aim_hint()
+	update_tiles_color()
+	return true
+
+## 方向键在候选之间挪（按到边界就绕回去）
+func aim_step(delta: int) -> void:
+	if aim_list.size() <= 1: return
+	aim_index = posmod(aim_index + delta, aim_list.size())
+	update_tiles_color()
+
+func aim_confirm() -> void:
+	if aiming == Aim.NONE or aim_list.is_empty(): return
+	aim_pick(aim_list[clampi(aim_index, 0, aim_list.size() - 1)])
+
+## 取消：不消耗充能（选的时候本来就没扣）
+func aim_cancel() -> void:
+	if aiming == Aim.NONE: return
+	popup("取消了")
+	_finish_aim(false)
+
+## 选中一格：放灯，或者把那盏灯收过来
+func aim_pick(tile: Tile) -> void:
+	if aiming == Aim.NONE or tile == null or not aim_list.has(tile): return
+	if aiming == Aim.PLACE:
+		var fish := FISH.instantiate() as Fish
+		add_child(fish)
+		fish.global_position = tile.global_position
+		tile.object = fish
+		fish.load_resource(fishes[min(floor(randf() * fish_level), fishes.size() - 1)])
+		popup("点了一盏灯")
+	else:
+		collect_remote(tile)
+		popup("收了一盏灯")
+	aim_left -= 1
+	aim_list = aim_candidates(aiming)
+	aim_index = clampi(aim_index, 0, maxi(aim_list.size() - 1, 0))
+	if aim_left <= 0 or aim_list.is_empty():
+		_finish_aim(true)
+	else:
+		_aim_hint()
+		update_tiles_color()
+
+## 选完了：用掉充能；关掉提示
+func _finish_aim(used: bool) -> void:
+	aiming = Aim.NONE
+	aim_list = []
+	if used: reset_active_charges()
+	if _aim_label != null: _aim_label.visible = false
+	for tile in grid.tiles.values():
+		tile.aim_raise = 0.0
+		tile.aim_pick = false
+	update_tiles_color()
+
+## 选目标时屏幕下方那行提示
+func _aim_hint() -> void:
+	if _aim_label == null:
+		_aim_label = Tutorial.make_label(28, Color(1, 1, 1))
+		_aim_label.name = "AimHint"
+		_aim_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_aim_label.label_settings.outline_size = 9
+		_aim_label.label_settings.outline_color = Color(0.04, 0.06, 0.07)
+		_aim_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_aim_label.offset_left = -420.0
+		_aim_label.offset_right = 420.0
+		_aim_label.offset_top = -232.0
+		_aim_label.offset_bottom = -186.0
+		$CanvasLayer/Control.add_child(_aim_label)
+	var what := "点灯的格子" if aiming == Aim.PLACE else "要收的灯"
+	_aim_label.text = "选%s：方向键换，空格/A 确认，Esc/B 取消（还能选 %d 个）" % [what, aim_left]
+	_aim_label.visible = true
 
 ## 放一盏手里的灯。没给格子：鼠标（接手柄时是光标）正指着哪一格就放哪一格，没指着就挑最能把路接上的一格（见 _place_target）
 func place_lamp(tile: Tile = null) -> void:
@@ -1555,12 +1740,22 @@ func _add_rule_hud() -> void:
 func trigger_active_effect():
 	if character.is_jumping: return;
 	if not active_control.is_charged: return;
+	var ch := Game.selected_character
+	# 要在棋盘上挑格子的技能：先进"选目标"，选够了才用掉（选的时候取消不消耗）。
+	# 没有能选的格子（身边没空位、场上没灯）就退回原来那样，直接放
+	var aiming_skill := false
+	if ch.active_effect == CharacterResource.ActiveEffect.SpawnFishes:
+		aiming_skill = begin_aim(Aim.PLACE, maxi(int(ch.value), 1))
+	elif ch.active_effect == CharacterResource.ActiveEffect.LootFishesForMaxMoves:
+		aiming_skill = begin_aim(Aim.COLLECT, maxi(int(ch.value), 1))
+	if aiming_skill:
+		active_control.trigger_effect_audio.play()
+		update_moves_left()
+		return
 	active_control.trigger_effect_audio.play()
 	update_moves_left()
 
 	reset_active_charges()
-
-	var ch := Game.selected_character
 	match ch.active_effect:
 		CharacterResource.ActiveEffect.AddCombo:
 			gain_combo(ch.value)
@@ -1674,9 +1869,9 @@ func end_game():
 	night_on = false
 
 	# 不再上传到网上的排行榜，只和本机的最好成绩比。半路调过难度的，记在这一局用过的最低一档名下。
-	# 试玩局（直接从某一关打起的）不记
+	# 试玩局（直接从某一关打起的）和对战的局不记
 	var run_key := ""
-	if not practice:
+	if versus == null and not practice:
 		run_key = Game.record_run(Game.selected_character, score, current_level_index + 1, run_ruleset)
 
 	final_score_control.set_visible(true)
@@ -1689,8 +1884,16 @@ func end_game():
 	# 是更鼓、追影没守住的，标题上写原因
 	else: final_score_control.game_over.text = fail_title if fail_title != "" else "灯火暗了"
 	_fill_game_over()
+	if versus != null:
+		# 对战的局：标题换成它的输赢，也不放难度那一行小字和加减器（下面的"再守这一关"也不放）
+		final_score_control.game_over.text = versus.result_text()
+		over_note.visible = false
+		over_stepper.visible = false
 	final_score_control.animate()
 
+	# 巡夜里、方案允许的时侯：这一关可以原地再来
+	var retry: Node = final_score_control.buttons_container.get_node_or_null("RetryLevelButton")
+	if retry: retry.visible = versus == null and not is_endless() and ruleset != null and ruleset.retry_level
 	leader_board_container_control.update()
 	leader_board_container_control.set_current(run_key)
 

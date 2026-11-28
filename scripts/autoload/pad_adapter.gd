@@ -71,7 +71,9 @@ func _process(delta: float) -> void:
 	var size: Vector2 = get_viewport().get_visible_rect().size
 	var pad_connected := Input.get_connected_joypads().size() > 0
 	_cursor.visible = pad_connected
-	if pad_connected:
+	# 正在执行一个排队的点击（遥控的 click，或者手柄的 A）：这三帧里别再推虚拟光标的位置。
+	# 中间那一帧的"移回光标处"会把按钮的按下状态取消掉——掌机接着手柄，每帧都在推，遥控的点击就一直点不动
+	if pad_connected and _click_state == 0:
 		var stick := _stick_vector()
 		if stick.length() > 0.0:
 			_cursor_pos = (_cursor_pos + stick * CURSOR_SPEED * delta).clamp(Vector2.ZERO, size)
@@ -233,6 +235,7 @@ func _handle(line: String) -> String:
 			if parts.size() < 3:
 				return "ERR usage: click x y"
 			_click_target = Vector2(parts[1].to_float(), parts[2].to_float())
+			_cursor_pos = _click_target          # 虚拟光标跟着挪过去（画面上看得见它在点哪儿）
 			_click_state = 1
 			return "OK click queued"
 		"move":
@@ -760,11 +763,12 @@ func debug_state() -> String:
 		if tile.is_available: available += 1
 		if tile.is_broken(): broken += 1
 	var pos: Vector2 = main.grid.world_to_grid_position(main.character.global_position)
-	return "label='%s' index=%d mode=%d tiles=%d types=%s available=%d broken=%d moves=%d combo=%d fish=%d/%d credits=%.1f pos=(%.1f,%.1f) score=%d records=%s missteps=%d shields=%d reach=%.2f dealt=%s ready=%s levels=%d twist='%s'" % [
+	return "label='%s' index=%d mode=%d tiles=%d types=%s available=%d broken=%d moves=%d combo=%d fish=%d/%d credits=%.1f pos=(%.1f,%.1f) score=%d records=%s missteps=%d shields=%d reach=%.2f dealt=%s ready=%s skill=%d/%d usable=%s aim=%d left=%d cand=%d levels=%d twist='%s'" % [
 		main.level_label.text, main.current_level_index, Game.game_mode, main.grid.tiles.size(), counts, available, broken,
 		main.moves_left, main.combo, main.current_fish_count, main.fish_before_end_portal, main.credits, pos.x, pos.y,
 		main.score, Game.best_records, main.level_missteps, main.shields, main._reach_now(), str(not main.current_deal.is_empty()), str(main.level_ready),
-		main.levels.size(), main.fail_title]
+		main.active_control.charges_control.charges, main.active_control.charges_control.max_charges, str(main.can_use_skill()),
+		main.aiming, main.aim_left, main.aim_list.size(), main.levels.size(), main.fail_title]
 
 func debug_jump_to(tile_type: int, empty_only: int = 0) -> String:
 	var main := get_node_or_null("/root/Main")
@@ -1401,6 +1405,49 @@ func debug_stage(action: int) -> String:
 		stage.debug_ripple()
 		return "OK 在主角脚下荡开一圈"
 	return "RESULT 游戏里的背景：" + str(stage.debug_state())
+
+## 对战的玩法（scripts/versus/）。在标题页上调：
+##   call pad_adapter.gd debug_versus 2        直接开一局：抢灯 1、追影 2、夺岸 3、轮战 4、对弈 5（用第一位同伴，不经过选人页）
+##   call pad_adapter.gd debug_versus 2 1      同上，但主角也交给机器人打（录预览、自动测试用）
+##   call pad_adapter.gd debug_versus 0        已经在对战里：一行这一局的状况（没分出胜负时报"进行中"）
+##   call pad_adapter.gd debug_versus_check    已经在对战里：这一局有没有被标题页上选的难度串味（见 debug_versus_check）
+func debug_versus(n: int, autopilot: int = 0) -> String:
+	var ids: Array = VersusBase.IDS
+	if n <= 0:
+		var main := get_node_or_null("/root/Main") as Main
+		if main == null or main.versus == null: return "不在对战的局里"
+		var state := "进行中" if not main.versus.over else ("赢了" if main.versus.won else "输了")
+		return "RESULT 对战 %s：%s｜%s" % [VersusBase.NAMES.get(Game.versus, "?"), state, main.versus.debug_state()]
+	if n > ids.size(): return "没有第 %d 个对战的玩法（一共 %d 个）" % [n, ids.size()]
+	if get_tree().current_scene as TitleControl == null: return "不在标题页上"
+	if Game.characters.is_empty(): return "没有角色"
+	Game.versus = ids[n - 1]
+	Game.versus_auto = autopilot != 0
+	Game.selected_character = Game.characters[0]
+	SceneManager.load_game()
+	return "开了一局%s（%s）" % [VersusBase.NAMES[Game.versus], "主角交给机器人" if Game.versus_auto else "主角自己操作"]
+
+## 对战的局有没有被标题页上选的难度串味。对战用自己的数（resources/versus/），不该带上难度的规矩：
+## 步数的加减、风向、夜巡、手里的灯；暂停菜单和结算面板上也不放难度的加减器。在对战的局里调，哪一条不对就报"没过"
+func debug_versus_check() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null or main.versus == null: return "RESULT 对战的局：没过，现在不在对战的局里"
+	var bad: Array[String] = []
+	var r: Ruleset = main.ruleset
+	if r == null:
+		bad.append("没有规矩")
+	else:
+		if Game.rulesets.has(r): bad.append("套的是标题页上选的难度「%s」" % r.title)
+		if r.wind: bad.append("规矩里带着风向")
+		if r.night_watch: bad.append("规矩里带着夜巡")
+		if r.hold_lamps > 0: bad.append("规矩里给了 %d 盏手里的灯" % r.hold_lamps)
+	if main.wind_dir != Vector2i.ZERO: bad.append("这一关刮着风 %s" % main.wind_dir)
+	if main.night_on: bad.append("蜡烛在烧")
+	if main.held_lamps > 0: bad.append("手里有 %d 盏灯" % main.held_lamps)
+	if main.pause_stepper != null and main.pause_stepper.visible: bad.append("暂停菜单里露着难度的加减器")
+	if main.versus.over and main.over_stepper != null and main.over_stepper.visible: bad.append("结算面板上露着难度的加减器")
+	if not bad.is_empty(): return "RESULT 对战的局：没过，%s" % "；".join(bad)
+	return "RESULT 对战的局：通过（%s，没套标题页上选的难度）" % VersusBase.NAMES.get(main.versus.id, "?")
 
 ## 这一关摆好的那一局，画成字符画
 func debug_deal() -> String:
