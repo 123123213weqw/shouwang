@@ -208,7 +208,6 @@ func _ready() -> void:
 	# 所以给它一套什么都不开的规矩；摆河灯照旧是开局摆好
 	if versus != null:
 		ruleset = Ruleset.new()
-		ruleset.hold_per_coin = 0            # 铜钱不给手里的灯
 	else:
 		ruleset = Game.ruleset
 		if ruleset == null: ruleset = Ruleset.new()

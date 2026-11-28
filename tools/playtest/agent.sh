@@ -17,6 +17,7 @@
 #   puzzles [从第几关=3] [到第几关=18] ['only=5,6 depth=3 …']
 #   recordpuzzle [关=8] [动脑那段几秒=34] [每秒几张=20]   录一段"不动脑卡住 → 动脑过关"的素材（两段帧，取回到 builds/variety/puzzle_frames/），
 #                             再用 tools/playtest/assemble_puzzle.sh 拼视频、加字幕
+#   vbots [每种几局=10]            对战的平衡数：五种玩法各让两个机器人打几局，数主角赢了几局（README「对战」里的数就是这儿量的；不在 all 里）
 #   pbots [从第几关=3] [到第几关=8]   谜题关在真游戏里：三台不动脑的机器人逐关都输、照解法走的逐关都过（tools/playtest/puzzle_bots_v100.sh）
 #                           谜题关的把关（tools/puzzle_solver.gd，不开窗口）：字符画上画了灯和道具的关，四档各量一遍——
 #                             解得出、最省几步、每把钥匙都必须、三台不动脑的对手输不输、活路有多窄、贴的解法走得通
@@ -110,7 +111,7 @@ ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNA
 BIN="$REMOTE/shouwang.x86_64"
 # 服务器上跑测试的脚本（tools/playtest/*_v100.sh、rc.sh）。以前只在 setup 的时侯传一回，本地改了要再跑一遍 setup 才生效，
 # 忘了的话跑的还是旧的（2026-11-27 改过关流程的脚本就这样跑过一回旧的）。所以现在每回要用之前都先传一遍
-BIN_SCRIPTS="rc launch_v100 stop_v100 drive_v100 snap_levels_v100 flowtest_v100 aspect_v100 mechanics_v100 autoplay_v100 record_versus_v100 puzzle_bots_v100 record_puzzle_v100 record_opening_v100 record_lobby_v100 record_stage_v100"
+BIN_SCRIPTS="rc launch_v100 stop_v100 drive_v100 snap_levels_v100 flowtest_v100 aspect_v100 mechanics_v100 autoplay_v100 record_versus_v100 versus_bots_v100 puzzle_bots_v100 record_puzzle_v100 record_opening_v100 record_lobby_v100 record_stage_v100"
 push_bin() {
 	files=(); for name in $BIN_SCRIPTS; do files+=("$ROOT/tools/playtest/$name.sh"); done
 	scp -q -o ConnectTimeout=30 -o BatchMode=yes "${files[@]}" "$HOST:$REMOTE/bin/" || { echo "传不了 tools/playtest/ 里的测试脚本到 $REMOTE/bin/"; exit 1; }
@@ -126,7 +127,7 @@ esac
 case "$CMD" in
 	setup)
 		$SSH "$HOST" "mkdir -p $REMOTE/project $REMOTE/bin $REMOTE/shots; if [ '$TAG' != base ] && [ ! -e $REMOTE/project/project.godot ] && [ -d $ROOTS/base/project ]; then cp -a $ROOTS/base/project/. $REMOTE/project/; fi" \
-			&& scp -q -o ConnectTimeout=30 -o BatchMode=yes "$ROOT"/tools/playtest/{rc,launch_v100,stop_v100,drive_v100,snap_levels_v100,flowtest_v100,aspect_v100,mechanics_v100,autoplay_v100,record_opening_v100,record_lobby_v100,record_stage_v100,record_versus_v100,puzzle_bots_v100,record_puzzle_v100,check_scripts}.sh "$HOST:$REMOTE/bin/" \
+			&& scp -q -o ConnectTimeout=30 -o BatchMode=yes "$ROOT"/tools/playtest/{rc,launch_v100,stop_v100,drive_v100,snap_levels_v100,flowtest_v100,aspect_v100,mechanics_v100,autoplay_v100,record_opening_v100,record_lobby_v100,record_stage_v100,record_versus_v100,versus_bots_v100,puzzle_bots_v100,record_puzzle_v100,check_scripts}.sh "$HOST:$REMOTE/bin/" \
 			&& echo "V100 上的环境已建好：${REMOTE}（端口 ${SW_DEBUG_PORT}，渲染线程 ${SW_THREADS}）" ;;
 	sync)
 		[ "${SW_FULL:-}" = 1 ] && EXCLUDE="--exclude .git --exclude .godot --exclude builds --exclude .DS_Store --exclude *.tmp --exclude __pycache__ --exclude tools/playtest"   # 整份传（连音频），当底版
@@ -222,6 +223,12 @@ REMOTE_SH
 		code=${PIPESTATUS[0]}
 		rm -rf "$ROOT/builds/variety/puzzle_frames"
 		[ "$code" = 0 ] && { mkdir -p "$ROOT/builds/variety/puzzle_frames" && rsync -a -e "$SSH" "$HOST:/tmp/sw_rec/" "$ROOT/builds/variety/puzzle_frames/" && echo "帧已取回到 builds/variety/puzzle_frames/（$(ls "$ROOT/builds/variety/puzzle_frames" | wc -l | tr -d ' ') 张）；拼视频加字幕：tools/playtest/assemble_puzzle.sh"; }
+		exit $code ;;
+	vbots)
+		GAMES="${3:-10}"
+		$SSH "$HOST" "$ENVS bash $REMOTE/bin/versus_bots_v100.sh $REMOTE/project $GAMES" | cut -c1-400
+		code=${PIPESTATUS[0]}
+		pull vbots
 		exit $code ;;
 	pbots)
 		FROM="${3:-3}"; TO="${4:-8}"
