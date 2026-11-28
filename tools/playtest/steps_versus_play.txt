@@ -14,38 +14,28 @@ click_btn HudReturnButton
 sleep 1
 ui
 snap 02_rush_menu
-click_btn MainMenu
-sleep 4
+to_title
 # 2 追影
 call pad_adapter.gd debug_versus 2 1
 sleep 12
 call pad_adapter.gd debug_versus_check
 call pad_adapter.gd debug_versus 0
 snap 03_shadow
-click_btn HudReturnButton
-sleep 1
-click_btn MainMenu
-sleep 4
+to_title
 # 3 夺岸
 call pad_adapter.gd debug_versus 3 1
 sleep 12
 call pad_adapter.gd debug_versus_check
 call pad_adapter.gd debug_versus 0
 snap 04_territory
-click_btn HudReturnButton
-sleep 1
-click_btn MainMenu
-sleep 4
+to_title
 # 4 轮战
 call pad_adapter.gd debug_versus 4 1
 sleep 12
 call pad_adapter.gd debug_versus_check
 call pad_adapter.gd debug_versus 0
 snap 05_blitz
-click_btn HudReturnButton
-sleep 1
-click_btn MainMenu
-sleep 4
+to_title
 # 5 对弈
 call pad_adapter.gd debug_versus 5 1
 sleep 12

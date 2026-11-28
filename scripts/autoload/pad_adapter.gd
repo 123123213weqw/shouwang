@@ -1406,6 +1406,16 @@ func debug_stage(action: int) -> String:
 		return "OK 在主角脚下荡开一圈"
 	return "RESULT 游戏里的背景：" + str(stage.debug_state())
 
+## 排查用：关卡左上角"返回"按钮露不露面，卡在哪一个条件上（同 main._update_hud_return_visibility）
+func debug_hud_return_state() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "not in game"
+	var b: Control = main.hud_return_button
+	return "返回按钮%s｜关卡载入完 %s｜暂停菜单开着 %s｜结算面板开着 %s｜玩法卡片开着 %s｜换关的幕布 %s｜按钮在场 %s｜不在对战里 %s" % [
+		"露面" if b.visible else "没露面", str(main.level_ready), str(main.pause_menu.visible), str(main.final_score_control.visible),
+		str(main.tutorial != null and main.tutorial.card_open()), str(SceneManager.scene_transition_control.visible), str(b.is_inside_tree()),
+		str(main.versus == null)]
+
 ## 对战的玩法（scripts/versus/）。在标题页上调：
 ##   call pad_adapter.gd debug_versus 2        直接开一局：抢灯 1、追影 2、夺岸 3、轮战 4、对弈 5（用第一位同伴，不经过选人页）
 ##   call pad_adapter.gd debug_versus 2 1      同上，但主角也交给机器人打（录预览、自动测试用）
@@ -1419,13 +1429,22 @@ func debug_versus(n: int, autopilot: int = 0) -> String:
 		var state := "进行中" if not main.versus.over else ("赢了" if main.versus.won else "输了")
 		return "RESULT 对战 %s：%s｜%s" % [VersusBase.NAMES.get(Game.versus, "?"), state, main.versus.debug_state()]
 	if n > ids.size(): return "没有第 %d 个对战的玩法（一共 %d 个）" % [n, ids.size()]
-	if get_tree().current_scene as TitleControl == null: return "不在标题页上"
-	if Game.characters.is_empty(): return "没有角色"
+	# 开不了局就报没过：以前只回一句提示，测试里下一种玩法没开起来也照样通过（2026-11-28 对弈就这么漏过一回）
+	if get_tree().current_scene as TitleControl == null: return "RESULT 对战开局：没过，不在标题页上（上一种玩法还没退出去）"
+	if Game.characters.is_empty(): return "RESULT 对战开局：没过，没有角色"
 	Game.versus = ids[n - 1]
 	Game.versus_auto = autopilot != 0
 	Game.selected_character = Game.characters[0]
 	SceneManager.load_game()
 	return "开了一局%s（%s）" % [VersusBase.NAMES[Game.versus], "主角交给机器人" if Game.versus_auto else "主角自己操作"]
+
+## 让对战里替主角打的机器人停手（0）或接着打（1）。量数的脚本离开这一局以前先让它停手：
+## 不然轮战里它几秒就换一张棋盘，正好赶上灯摆到一半把场景切走，会报一条错
+func debug_versus_auto(on: int) -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null or main.versus == null: return "不在对战的局里"
+	main.versus.auto = on != 0
+	return "OK 替主角打的机器人%s" % ("接着打" if on != 0 else "停手了")
 
 ## 对战的局有没有被标题页上选的难度串味。对战用自己的数（resources/versus/），不该带上难度的规矩：
 ## 步数的加减、风向、夜巡、手里的灯；暂停菜单和结算面板上也不放难度的加减器。在对战的局里调，哪一条不对就报"没过"
