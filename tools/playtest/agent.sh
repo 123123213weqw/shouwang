@@ -414,6 +414,9 @@ REMOTE_SH
 		echo "========== 换关的过渡 =========="
 		for f in "$ROOT"/scripts/uis/transitions/transition_*.gd; do
 			[ -e "$f" ] || continue
+			# 只量样式：目录里还有不是样式的文件（墨迹那一层用来排查的节点 transition_ink_layer.gd，继承的是贴图控件），
+			# 当成样式开起来会报类型不对
+			grep -q "^extends TransitionStyle" "$f" || continue
 			name="$(basename "$f" .gd)"; name="${name#transition_}"
 			echo "---------- 过渡 $name ----------"
 			SW_TRANSITION="$name" SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition.txt "trans_$name" || { echo "RESULT 完整回归：没过，停在「换关的过渡 $name」"; exit 1; }
