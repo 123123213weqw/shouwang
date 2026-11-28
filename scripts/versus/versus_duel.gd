@@ -25,7 +25,7 @@ func title() -> String:
 	return "对弈"
 
 func first_level() -> LevelResource:
-	var level := campaign_level(cfg.board_index, cfg.lamps)
+	var level := versus_board(cfg.board_index, cfg.lamps)
 	level.deal_seed = randi() % 100000 + 1        # 每开一局换一张棋盘（重来也是新的）
 	return level
 

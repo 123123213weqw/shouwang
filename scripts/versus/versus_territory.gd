@@ -20,7 +20,7 @@ func title() -> String:
 	return "夺岸"
 
 func first_level() -> LevelResource:
-	return campaign_level(cfg.board_index, 0)
+	return versus_board(cfg.board_index, 0)
 
 func uses_deal() -> bool:
 	return false               # 不摆河灯：灯是你踩出来的

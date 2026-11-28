@@ -30,7 +30,7 @@ const FIELDS := {
 	},
 }
 
-@export var board_index := 0        ## 用巡夜第几张棋盘（从 0 数：0 是第 1 关"石步"）
+@export var board_index := 0        ## 用对战自己的第几张棋盘（resources/versus/boards/board_<编号>.tres；编号沿用以前借巡夜第几关的序号）
 @export var lamps := 10             ## 摆几盏灯
 @export var items := 0              ## 摆几件道具（-1 = 这种玩法不改，照关卡本来那样）
 @export_range(-1.0, 1.0) var gap := -1.0      ## 摆棋的"贴极限"（-1 = 不改）
