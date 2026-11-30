@@ -12,6 +12,8 @@
 #   SW_RES         窗口分辨率                          默认 1280x720
 #   SW_THREADS     渲染线程数                          默认 5
 #   SW_DISPLAYS    虚拟显示可以用的编号（空格隔开）     默认 98 到 105
+#   SW_XVFB=none   不起虚拟显示，直接用这台机器上已有的显示（SW_DISPLAY，默认 :0）。有显示器/远程桌面、
+#                  又没有 Xvfb 的机器（比如 4080 那张显卡旁边的桌面）用这个
 #   SW_RENDERER   用哪种方式渲染（见下面 RENDER 那一段）   默认 gl
 #   SW_GPU        SW_RENDERER=nvidia 时用第几块显卡。这台机器上别设（编号 1 是软件渲染，编号 2 起不来）
 #   SW_DEBUG_PORT / SW_SNAP   游戏里调试遥控的端口、截图的临时文件（原样传给游戏）
@@ -19,7 +21,9 @@
 G="${SW_GODOT:-$HOME/apps/godot/Godot_v4.7.2-stable_linux.x86_64}"   # 位置可以用 SW_GODOT 改
 [ -x "$G" ] || { echo "找不到 Godot：$G（用 SW_GODOT 指定，或者放到 ~/apps/godot/ 下）"; exit 1; }
 XVFB="${SW_XVFB:-Xvfb}"                    # 虚拟显示的服务程序。装在自己目录里的时侯用 SW_XVFB 指定
-[ -x "$XVFB" ] || command -v "$XVFB" >/dev/null 2>&1 || { echo "找不到 Xvfb：$XVFB（用 SW_XVFB 指定）"; exit 1; }
+if [ "$XVFB" != none ]; then
+	[ -x "$XVFB" ] || command -v "$XVFB" >/dev/null 2>&1 || { echo "找不到 Xvfb：$XVFB（用 SW_XVFB 指定，或者 none 用已有的显示）"; exit 1; }
+fi
 # 音频：既没有声卡、也没有 PulseAudio / PipeWire 在跑的机器上，ALSA 打开输出设备会在日志里报一条错（每次都判没过）。
 # 那就直接用"哑"驱动：声音照常"放"（流在走、时间在过，查声音的步骤照常能查），只是不出声。SW_AUDIO 可以硬指定
 if [ -z "${SW_AUDIO:-}" ]; then
@@ -41,7 +45,14 @@ mkdir -p "$RUN"
 [ -f "$RUN/display" ] && { rm -rf "/tmp/sw-disp-$(cat "$RUN/display").lock"; rm -f "$RUN/display"; }
 sleep 1
 disp=""
-for n in ${SW_DISPLAYS:-98 99 100 101 102 103 104 105}; do
+if [ "$XVFB" = none ]; then
+	# 用这台机器上已经有的显示：编号自己给（默认 0），不碰别的进程
+	disp="${SW_DISPLAY#:}"
+	[ -n "$disp" ] || disp=0
+	[ -S "/tmp/.X11-unix/X$disp" ] || { echo "这台机器上没有 :$disp 这个显示（用 SW_DISPLAY 指定）"; exit 1; }
+	[ -n "${SW_GODOT:-}" ] || echo "注意：SW_XVFB=none，用已有的显示 :$disp 启动"
+fi
+for n in $([ "$XVFB" = none ] && echo "" || echo ${SW_DISPLAYS:-98 99 100 101 102 103 104 105}); do
 	# 用一个目录当锁：几个实例同时启动时不会挑到同一个编号
 	mkdir "/tmp/sw-disp-$n.lock" 2>/dev/null || continue
 	"$XVFB" ":$n" -screen 0 1280x720x24 </dev/null >/dev/null 2>&1 &
@@ -55,7 +66,7 @@ for n in ${SW_DISPLAYS:-98 99 100 101 102 103 104 105}; do
 	fi
 	disp=$n; break
 done
-[ -z "$disp" ] && { echo "没有能用的虚拟显示编号"; exit 1; }
+[ -z "$disp" ] && { echo "没有能用的虚拟显示编号（SW_XVFB=none 时用 SW_DISPLAY 指定的那个）"; exit 1; }
 echo "$disp" > "$RUN/display"
 cd "$HOME"
 export DISPLAY=":$disp" SDL_VIDEODRIVER=x11

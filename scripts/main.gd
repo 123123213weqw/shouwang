@@ -1766,8 +1766,9 @@ func _add_rule_hud() -> void:
 	rule_hud.name = "RuleHud"
 	$CanvasLayer/Control.add_child(rule_hud)
 	$CanvasLayer/Control.move_child(rule_hud, 0)
-	var button_rect := hud_return_button.get_rect()
-	rule_hud.position = Vector2(button_rect.end.x + 4.0, button_rect.get_center().y)
+	# 这一行是右对齐的（RuleHud._layout 从画面右边往里排），自己铺满整个画面，不跟着左上角那个按钮放：
+	# 从前它是左对齐、接在按钮右边的，合并时按钮改窄了，跟着按钮放会把整行推出画面右边
+	rule_hud.position = Vector2.ZERO
 	rule_hud.setup(ruleset)
 	rule_hud.show_wind(wind_dir)
 
