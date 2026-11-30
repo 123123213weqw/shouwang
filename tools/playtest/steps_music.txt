@@ -1,0 +1,16 @@
+# 音乐：标题页的那一首（MainTitle2，50.9 秒）和关卡里的那一首（MainTheme，91.4 秒）在不在放、是不是现在生成的那一条、
+# 有没有在往前走（debug_music 隔两秒查两次，第二次报往前走了多少）。换了音乐（tools/audio/music.py）以后跑一遍。
+# 导出以后把 drive 换成 smoke 查导出包。
+# SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a8 drive tools/playtest/steps_music.txt music
+sleep 3
+call pad_adapter.gd debug_music
+sleep 2
+call pad_adapter.gd debug_music
+click_btn PlayButton
+sleep 3
+call pad_adapter.gd debug_pick_character 0
+sleep 6
+call pad_adapter.gd debug_music
+sleep 2
+call pad_adapter.gd debug_music
+snap 01_in_game

@@ -1240,6 +1240,62 @@ func _ft_tick(delta: float) -> void:
 	if _ft_left <= 0.0 and _ft_frames > 0:
 		_ft_done = "RESULT 帧时间：平均 %.1f 毫秒，最长 %.1f 毫秒（%d 帧）" % [_ft_span / 1000.0 / _ft_frames, _ft_worst / 1000.0, _ft_frames]
 
+## 音乐在不在放、放的是哪一条。挂在 Music 总线上的就两个：标题页的 MainTitle2、游戏里的 MainTheme。换了音乐
+## （tools/audio/music.py）以后在游戏里调一下，确认放的是新的那一条——我听不见，只能让它自己报。隔一两秒再调一次，
+## 会报第二次比第一次往前走了多少。长短和 MUSIC_LENGTHS 对不上、没在放、没在往前走、总线静音了，都算没过。
+##   call pad_adapter.gd debug_music
+const MUSIC_LENGTHS := {"MainTitle2": 50.9, "MainTheme": 91.4}       # 两首各多长（秒），和 tools/audio/music.py 生成的成品一致
+var _music_seen := {}                                                   # 上一次查的时候：播放器的名字 → [走到第几秒, 那一刻的毫秒数]
+
+func debug_music() -> String:
+	var scene := get_tree().current_scene
+	if scene == null: return "RESULT 音乐：没过，现在没有场景"
+	var now := Time.get_ticks_msec()
+	var lines: Array[String] = []
+	var problems: Array[String] = []
+	for child in scene.find_children("*", "AudioStreamPlayer", true, false):
+		var player := child as AudioStreamPlayer
+		if player == null or player.bus != &"Music": continue
+		var who := str(player.name)
+		var stream := player.stream
+		var seconds := stream.get_length() if stream != null else 0.0
+		var expected: float = MUSIC_LENGTHS.get(who, 0.0)
+		var loops := false
+		if stream == null:
+			problems.append("%s 没有音频" % who)
+		else:
+			if stream is AudioStreamWAV:
+				var wav := stream as AudioStreamWAV
+				loops = wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0
+			if not loops:
+				problems.append("%s 不是从头到尾循环的" % who)
+			if expected > 0.0 and absf(seconds - expected) > 0.25:
+				problems.append("%s 放的不是现在生成的那一首（%.1f 秒，应该是 %.1f 秒）" % [who, seconds, expected])
+		if not player.playing:
+			problems.append("%s 没在放" % who)
+		var at := player.get_playback_position()
+		var moved := ""
+		if _music_seen.has(who):
+			var before: Array = _music_seen[who]
+			var gap := (now - int(before[1])) / 1000.0
+			moved = "，比上一次查（%.1f 秒前）往前走了 %+.1f 秒" % [gap, at - float(before[0])]
+			if player.playing and gap > 0.5 and absf(at - float(before[0])) < 0.001:
+				problems.append("%s 没在往前走" % who)
+		_music_seen[who] = [at, now]
+		lines.append("%s %s，%.1f 秒%s，走到第 %.1f 秒%s" % [who, "在放" if player.playing else "没在放", seconds, "，循环" if loops else "", at, moved])
+	var bus := AudioServer.get_bus_index("Music")
+	if bus < 0:
+		problems.append("没有 Music 这条总线")
+	else:
+		if AudioServer.is_bus_mute(bus):
+			problems.append("音乐总线是静音的")
+		lines.append("音乐总线 %.1f 分贝%s" % [AudioServer.get_bus_volume_db(bus), "（静音）" if AudioServer.is_bus_mute(bus) else ""])
+	if lines.size() <= 1:
+		problems.append("这个场景里没有挂在 Music 总线上的播放器")
+	var text := "；".join(lines)
+	if problems.is_empty(): return "RESULT 音乐：通过（%s）" % text
+	return "RESULT 音乐：没过（%s；%s）" % ["；".join(problems), text]
+
 ## 换关的过渡（scripts/uis/scene_transition_control.gd，样式在 scripts/uis/transitions/）。在游戏里调：
 ##   call pad_adapter.gd debug_transition 0 [往回数第几趟]   现在是随机还是固定的一种、最近一趟（或者往回数第几趟）量出来的数
 ##                                                  （用的是哪一种、盖住和掀开各多久、最长的一帧多长；卡了就报"没过"）
