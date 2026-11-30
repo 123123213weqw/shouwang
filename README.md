@@ -790,7 +790,9 @@ Hud（铺满，scenes/hud.tscn）
 └── Overlays   铺满：FinalScoreControl（结算）、Menu（暂停菜单）、UnlockControlContainer（解锁卡片）
 ```
 
-往这一层临时加东西用 `hud.add_overlay(控件)`（放进 Overlays，盖在棋盘上面）；对战的战况那一行用 `hud.show_status_line(字号, 颜色)`，它已经在连击区右边。`main.gd` 里原来十几条 `@onready var x = $CanvasLayer/Control/…` 都改成了 `hud.x`，界面上的东西一律经 `hud` 拿。
+往这一层临时加东西用 `hud.add_overlay(控件)`（放进 Overlays，盖在棋盘上面）；对战的战况那一行用 `hud.show_status_line(字号, 颜色)`，它已经在连击区右边。
+
+标题页那两张卡片（"对战"选择、难度选择）是同样的规矩：卡片是固定大小、钉在画面正中的对话框，里面分三条容器——标题条、正文两栏（左栏列表 | 竖线 | 右栏说明）、底栏——每个控件落在哪儿由容器算。以前它们是按 `LIST_X`、`SUMMARY_Y` 这样二十来个"卡片里的坐标"摆的，还留着一条"把返回按钮改窄 10 像素好躲开说明"的迁就；现在这些都删了，两张卡片各有 `debug_picker_layout` 量具（`call versus_picker.gd debug_picker_layout` / `call ruleset_picker.gd debug_picker_layout`），量每个字和按钮有没有出框、互相压着。`main.gd` 里原来十几条 `@onready var x = $CanvasLayer/Control/…` 都改成了 `hud.x`，界面上的东西一律经 `hud` 拿。
 
 右上角那一行（更鼓、旗子、蜡烛）排在"灯火"下头、贴着右边：左上角是连击的那一行（"x 几"和收到的小鱼），挪不到一起；左下、右下离棋盘近，大棋盘和镜头跟着主角左右挪的时侯会压到。这一行没压着连击、分数、关卡名、提示条、棋盘的格子，四档各查一遍（连击那一行要真的收了鱼才露出来，所以先让主角吃几条鱼再查）：
 
