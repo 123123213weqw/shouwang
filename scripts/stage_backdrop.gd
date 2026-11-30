@@ -65,10 +65,8 @@ func _ready() -> void:
 	add_child(_lamps)
 	_lamps.prepopulate(LAMPS)
 	_lamps.set_target(LAMPS)
-	# 界面上的几块（关卡名、灯火、连击、底下的道具框）：河灯别漂到它们前面
-	for hud in [_main.level_label, _main.score_label, _main.combo_control, _main.active_control,
-			_main.get_node_or_null("CanvasLayer/Control/HudReturnButton")]:      # 最后一项是关卡左上角的"返回"（不一定有）
-		if hud != null: _lamps.avoid(hud)
+	# 界面上的几块别让河灯漂到前面：见 _avoid_interface（要等 Main.ready 以后才取得到，这儿只挂上）
+	_main.ready.connect(_avoid_interface, CONNECT_ONE_SHOT)
 	if _layout == 2:
 		var behind := CanvasLayer.new()
 		behind.layer = -1                  # 编号是负数的那几层画在三维场景的后面
@@ -81,6 +79,13 @@ func _ready() -> void:
 		behind.add_child(_sky)
 
 const DEFAULT_LAYOUT := 3              # 月下
+
+## 界面上的几块（关卡名、灯火、连击、底下的道具框）：河灯别漂到它们前面。
+## 这块背景是 Main 的子节点，_ready 跑在 Main 的 @onready 之前——那时 _main 上的界面引用还是空的，
+## 所以等 Main 的 ready 发出来再取（ready 在 Main._ready 跑完以后才发，那时界面都接好了）
+func _avoid_interface() -> void:
+	for widget in [_main.level_label, _main.score_label, _main.combo_control, _main.active_control, _main.hud.hud_return_button]:
+		if widget != null: _lamps.avoid(widget)
 
 func _layout_from_env() -> int:
 	var s := OS.get_environment("SW_STAGE")

@@ -635,7 +635,8 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | `scripts/board_sim.gd` | 一个"随手玩"的机器人，调难度和自动试玩都用它 |
 | `scripts/ruleset.gd`、`resources/rulesets/` | 难度四档：每条规矩一个开关、带着它自己的数 |
 | `scripts/twists/` | 关卡自己的规矩：一条规矩一个文件（`level_twist.gd` 是基类，`twist_drum.gd` 更鼓，`twist_shadow.gd` 追影） |
-| `scripts/uis/rule_hud.gd`、`assets/sprites/ui/rules/` | 游戏里右上角的旗子（风向）、蜡烛（夜巡）和更鼓；加减器的箭头 |
+| `scenes/hud.tscn`、`scripts/uis/hud.gd` | 关卡里那一层界面：顶栏（弯箭头、关卡名、分数、规矩那一行）、连击区、技能槽，和盖在上面的结算、暂停菜单、解锁卡片。**界面怎么摆只在这个场景里**（容器 + 边距），代码里没有画面坐标；`main.gd` 只跟 `hud` 这一个对象打交道 |
+| `scripts/uis/rule_hud.gd`、`assets/sprites/ui/rules/` | 右上角那一行规矩：更鼓、旗子（风向）、蜡烛（夜巡）；加减器的箭头。它是个 `HBoxContainer`，三块各自定多大，排在哪儿由 `hud.tscn` 定 |
 | `scripts/uis/difficulty_stepper.gd` | 难度加减器「难度 ‹ 中等 ›」：暂停菜单里一行、没过的结算面板上一行 |
 | `scripts/uis/opening.gd`、`shaders/opening_*.gdshader` | 开场动画 |
 | `scripts/uis/lobby_river.gd`、`river_lamps.gd`、`shaders/lobby_*.gdshader` | 标题页的背景：那条河和河上的灯 |
@@ -778,6 +779,18 @@ SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all                 # 以后和�
 ```bash
 for t in easy normal hard extreme; do SW_RULESET=$t tools/playtest/agent.sh a7 drive tools/playtest/steps_rules.txt rules_$t; done
 ```
+
+界面怎么摆，分两层，各管各的：**在画面哪儿**（贴哪个角、离边多远、谁在谁旁边）只在 `scenes/hud.tscn` 里，用容器和边距写；**块里面画什么**在各控件自己的脚本里，按"离这块的顶、左多远"算。所以代码里没有一个画面坐标，改一个控件的大小不会把别的东西挤走。
+
+```
+Hud（铺满，scenes/hud.tscn）
+├── TopBar     MarginContainer → HBox：HudReturnButton（弯箭头）| LevelName/关卡名（撑开）| TopRight（VBox：分数框在上、RuleRow/规矩那一行在下）
+├── LeftColumn MarginContainer → HBox：ComboControl（连击区，固定宽）| StatusLine（对战的战况，平时藏着）
+├── BottomBar  MarginContainer → Center：ActiveControl（技能槽）
+└── Overlays   铺满：FinalScoreControl（结算）、Menu（暂停菜单）、UnlockControlContainer（解锁卡片）
+```
+
+往这一层临时加东西用 `hud.add_overlay(控件)`（放进 Overlays，盖在棋盘上面）；对战的战况那一行用 `hud.show_status_line(字号, 颜色)`，它已经在连击区右边。`main.gd` 里原来十几条 `@onready var x = $CanvasLayer/Control/…` 都改成了 `hud.x`，界面上的东西一律经 `hud` 拿。
 
 右上角那一行（更鼓、旗子、蜡烛）排在"灯火"下头、贴着右边：左上角是连击的那一行（"x 几"和收到的小鱼），挪不到一起；左下、右下离棋盘近，大棋盘和镜头跟着主角左右挪的时侯会压到。这一行没压着连击、分数、关卡名、提示条、棋盘的格子，四档各查一遍（连击那一行要真的收了鱼才露出来，所以先让主角吃几条鱼再查）：
 
