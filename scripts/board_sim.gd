@@ -45,6 +45,26 @@ var keep_combo := false              # 草鞋（拿起以后这一关都是）�
 var moves: int = 5
 var max_moves := 5                    # 步数上限：蒸笼加步数不超过它，食盒、补给格可以多出两三步
 var rp: Dictionary = BoardGen.BASE_REACH
+
+# 角色。谜题关是按"哪个角色、技能怎么用"画的，模拟器得认角色的被动和技能，求解器才量得了。
+# 不设（skill 是 SKILL_NONE）就是从前的样子：守夜人、不放技能
+var per_combo := 0.2                  # 每点连击多跳多远（小鼓手 0.14：连击涨得慢）
+var skill := 0                        # 角色的技能（SKILL_*）；0 是没有
+var skill_cost := 0                   # 收几盏灯充满一次（CharacterResource.active_cooldown）
+var skill_charges := 0                # 现在充了几格
+var skill_item := 0                   # SKILL_PEDLAR：担子里是什么（BoardGen.Thing）。谜题关里由关卡指定，不随机
+var skill_uses := 0                   # 这一局放过几次
+var skill_limit := -1                 # 这一关最多放几次；-1 不限
+
+const SKILL_NONE := 0
+const SKILL_LIGHT := 1                # 守夜人：点灯——够得着的空格上多两盏灯（玩家挑格子）
+const SKILL_LOTUS := 2                # 小鼓手：变出一枚莲蓬，落在够得着的空格上（玩家挑格子）
+const SKILL_POLE := 3                 # 船家少年：一篙到底——这一跳想多远多远，连击减半（玩家挑落点）
+const SKILL_NET := 4                  # 渔娘：撒网——河灯朝主角挪一格，挪两回（原地）
+const SKILL_CANE := 5                 # 钓叟：收走离主角最远的两盏灯（原地）
+const SKILL_PEDLAR := 6               # 货郎：开担——skill_item 那件道具落在够得着的空格上（玩家挑格子）
+const SKILL_PICKS_TILE := [SKILL_LIGHT, SKILL_LOTUS, SKILL_POLE, SKILL_PEDLAR]      # 要挑目标格的几个
+const SKILL_NAMES := {SKILL_NONE: "无", SKILL_LIGHT: "点灯", SKILL_LOTUS: "变莲蓬", SKILL_POLE: "一篙到底", SKILL_NET: "撒网", SKILL_CANE: "收灯", SKILL_PEDLAR: "开担"}
 var portal_free: bool = true          # 水车开了以后踩空格不扣步
 var spawns_lamps: bool = false        # 边收边刷的玩法：踩一下空格子才有新的灯刷出来（摆好的一局里不设）
 var springs_used: Dictionary = {}     # 用过的补给格（每格每关只能用一次）
@@ -125,7 +145,7 @@ static func from_deal(board: Dictionary, d: Dictionary, moves_left: int, reach: 
 	return sim
 
 func reach() -> float:
-	return BoardGen.reach_of(combo, shoe, dash, rp)
+	return float(rp.base) + per_combo * minf(combo, float(rp.cap)) + shoe + dash
 
 ## 从 a 跳到 b 够不够得着：按现在的连击能跳多远；有风的时侯再按方向算（顺风远、逆风近）
 func can_reach(a: Vector2i, b: Vector2i) -> bool:
@@ -321,6 +341,7 @@ func _take(t: Vector2i) -> void:
 				_pull()
 		BoardGen.Thing.COIN:
 			_open_walls(BoardGen.COIN_RANGE + 0.01)
+	_charge_skill()
 	if not BoardGen.LAMP_THINGS.has(kind):
 		items_taken += 1
 	max_combo = maxf(max_combo, combo)
@@ -334,6 +355,7 @@ func _collect_lamp(u: Vector2i) -> void:
 		placed_cells.erase(u)
 	else:
 		combo = minf(combo + 1.0, float(rp.cap))
+		_charge_skill()
 
 ## 离主角最远的那盏灯在哪一格（没有灯是 (-99, -99)）。一样远的按格子排（先上后下、先左后右），和 main._farther_first 一个样
 func _farthest_lamp() -> Vector2i:
@@ -399,6 +421,61 @@ func _open_walls(radius: float) -> void:
 		if cells[c] == BoardGen.BLOCKED and not things.has(c) and BoardGen.dist(c, pos) <= radius:
 			cells[c] = BoardGen.NORMAL
 			opened[c] = true
+
+## 技能充一格。水车开了以后收灯不再充（游戏里也是）：技能得在收完以前攒出来
+func _charge_skill() -> void:
+	if skill == SKILL_NONE or portal_open(): return
+	skill_charges = mini(skill_charges + 1, maxi(skill_cost, 1))
+
+## 技能充好了没有：收够 skill_cost 盏灯，而且这一关还没放够。充满以后一直握着，不放不掉
+func skill_ready() -> bool:
+	return skill != SKILL_NONE and skill_cost > 0 and skill_charges >= skill_cost and (skill_limit < 0 or skill_uses < skill_limit)
+
+## 技能是不是"玩家挑一格"的那种（真游戏里走选目标的流程：光标挑格子、A 确认、B 取消不消耗）
+func skill_picks_tile() -> bool:
+	return SKILL_PICKS_TILE.has(skill)
+
+## 现在能对哪些格子放技能。
+##   一篙：全棋盘能落的格子（上面有东西也行：落上去照收；水车没开不能进）
+##   点灯、莲蓬、货郎：够得着的空格（水车口不算空格）
+## 不是挑格子的技能（撒网、钓竿）、或者没充满，返回空
+func skill_targets() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not skill_ready() or not skill_picks_tile(): return out
+	for c in cells:
+		if c == pos or not landable(c): continue
+		if c == portal and not portal_open(): continue
+		if skill == SKILL_POLE:
+			out.append(c)
+		elif not things.has(c) and c != portal and BoardGen.dist(c, pos) <= reach() - BoardGen.REACH_MARGIN:
+			out.append(c)
+	return out
+
+## 放技能。挑格子的技能把目标格给 to；撒网、钓竿不用给。放不成什么都不动、返回 false
+##（没充满、这一关放够了、目标格放不了）
+func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
+	if not skill_ready(): return false
+	if skill_picks_tile():
+		if not skill_targets().has(to): return false
+		match skill:
+			SKILL_POLE:
+				combo = floor(combo / 2.0)                    # 连击减半：起跳前就减（和真游戏一个顺序——落到灯上时先减半再加一）
+				land(to)                                      # 和普通一跳一样落地（收东西、踩空照算），只是距离不限
+			SKILL_LIGHT: things[to] = BoardGen.Thing.LAMP
+			SKILL_LOTUS: things[to] = BoardGen.Thing.LOTUS
+			SKILL_PEDLAR: things[to] = skill_item
+	else:
+		match skill:
+			SKILL_NET:
+				for i in BoardGen.NET_PULLS: _pull()
+			SKILL_CANE:
+				for i in BoardGen.CANE_TAKE:
+					var far := _farthest_lamp()
+					if far.x < -90: break
+					_collect_lamp(far)
+	skill_charges = 0
+	skill_uses += 1
+	return true
 
 ## 放灯：把一盏手里的灯放到 t 上（之后它就是一格"有灯"的格子）。放灯花 hold_cost 步，不扣连击。返回放没放成
 func place(t: Vector2i) -> bool:
@@ -647,9 +724,22 @@ func follow(route: Array, limit: int = 500) -> Dictionary:
 
 ## 照着一条解法走一遍：line 是依次落地的格子（求解器给的），一格都不跳过——里面可能有故意踩的空格、回头的路、
 ## 走过两遍的格子。哪一步落不到（够不着、花不起步数）就是没过，stuck_at 记那一格。返回和 run() 一样的结果
-func replay(line: Array, limit: int = 500) -> Dictionary:
-	for t in line:
+## 照着解法走一遍。line 是依次落地的格子；skill_at 是其中哪几步（第几项，从 0 数）是放技能——
+## 挑格子的技能落在那一项的格子上，撒网、钓竿是原地放（那一项就是主角当时站的格子）。不给 skill_at 就是普通地跳
+func replay(line: Array, limit: int = 500, skill_at: Array = []) -> Dictionary:
+	for i in line.size():
+		var t: Vector2i = line[i]
 		if finished or steps >= limit: break
+		if skill_at.has(i):
+			if not use_skill(t):
+				finished = true
+				won = false
+				stuck_at = t
+				return result()
+			if not finished and available().is_empty():
+				finished = true
+				won = false
+			continue
 		if not available().has(t):
 			finished = true
 			won = false
@@ -680,6 +770,13 @@ func clone() -> BoardSim:
 	c.combo = combo
 	c.shoe = shoe
 	c.dash = dash
+	c.per_combo = per_combo
+	c.skill = skill
+	c.skill_cost = skill_cost
+	c.skill_charges = skill_charges
+	c.skill_item = skill_item
+	c.skill_uses = skill_uses
+	c.skill_limit = skill_limit
 	c.shields = shields
 	c.keep_combo = keep_combo
 	c.moves = moves

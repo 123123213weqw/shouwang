@@ -49,6 +49,7 @@ var _open_cap := 60000
 var _think := 3.0
 var _ascii := false
 var _model := true                 # 量不量试玩者要多久（model=0 关掉，设计关卡的时候省时间）
+var _char_name := ""            # 扮演哪个角色（resources/characters/<名字>.tres）：空的是守夜人、不放技能
 var _ex_trace := false             # 把试玩者每一回怎么走的、怎么栽的打出来（extrace=1；设计关卡的时侯看它在哪儿犯错）
 var _prune := true                # 搜解法的时侯剪掉死局面（prune=0 关掉）
 var _pruned := 0                  # 剪掉了多少（报出来看它管不管用）
@@ -115,8 +116,14 @@ func _read_args() -> void:
 			"ascii": _ascii = kv[1] == "1"
 			"prune": _prune = kv[1] != "0"
 			"model": _model = kv[1] != "0"
+			"char": _char_name = kv[1]
 			"extrace": _ex_trace = kv[1] == "1"
 			"extail": _ex_tail = maxi(int(kv[1]), 1)
+	if _char_name != "":
+		assert(CHARACTERS.has(_char_name), "不认识的角色：%s（有 %s）" % [_char_name, ", ".join(CHARACTERS.keys())])
+		_character = CHARACTERS[_char_name]
+		print("扮演：%s（每点连击 %.2f 格，技能 %s，充能 %d 盏灯）" % [_character.name, _character.per,
+			BoardSim.SKILL_NAMES[_character.skill], _character.cost])
 
 ## resources/rulesets/ 里要量的那几档（按文件名排，也就是由易到难）
 func _load_rulesets() -> Array:
@@ -160,6 +167,7 @@ func _sim(level: LevelResource, board: Dictionary, r: Ruleset, wind: Vector2i, m
 	sim.held = 0                               # 谜题关不带手里的灯
 	sim.hold_cost = r.hold_cost
 	sim.crumble_stays_broken = not level.brittle_regrows
+	_apply_character(sim, level)
 	if r.wind and wind != Vector2i.ZERO:
 		sim.wind = wind
 		sim.wind_bonus = r.wind_bonus
@@ -172,6 +180,30 @@ func _sim(level: LevelResource, board: Dictionary, r: Ruleset, wind: Vector2i, m
 			if t != null: t.apply_sim(sim, r, think, [], board.portal)
 	return sim
 
+## 六个角色。数值照 resources/characters/*.tres（改了那边的数，这儿要跟着改）：
+##   per 每点连击多跳多远；skill 是 BoardSim.SKILL_*；cost 收几盏灯充满一次
+const CHARACTERS := {
+	"default": {"name": "守夜人", "per": 0.2, "skill": BoardSim.SKILL_LIGHT, "cost": 4},
+	"ikk": {"name": "小鼓手", "per": 0.14, "skill": BoardSim.SKILL_LOTUS, "cost": 5},
+	"oye": {"name": "船家少年", "per": 0.2, "skill": BoardSim.SKILL_POLE, "cost": 5},
+	"nohz": {"name": "渔娘", "per": 0.2, "skill": BoardSim.SKILL_NET, "cost": 3},
+	"paha": {"name": "钓叟", "per": 0.2, "skill": BoardSim.SKILL_CANE, "cost": 3},
+	"YV": {"name": "货郎", "per": 0.2, "skill": BoardSim.SKILL_PEDLAR, "cost": 5},
+}
+var _character: Dictionary = {}      # 现在扮演的角色（CHARACTERS 里的一条）；空的是守夜人、不放技能
+
+## 给这一局的模拟器按上角色的被动和技能。货郎的担子：谜题关由关卡指定（level.pedlar_item，一个字符画里的字母，
+## 和 U、L、B、H… 一套），没指定就当没技能
+func _apply_character(sim: BoardSim, level: LevelResource) -> void:
+	if _character.is_empty(): return
+	sim.per_combo = float(_character.per)
+	sim.skill = int(_character.skill)
+	sim.skill_cost = int(_character.cost)
+	sim.skill_limit = level.skill_limit
+	if sim.skill == BoardSim.SKILL_PEDLAR:
+		if level.pedlar_item == "" or not BoardGen.MAP_THINGS.has(level.pedlar_item): sim.skill = BoardSim.SKILL_NONE
+		else: sim.skill_item = BoardGen.MAP_THINGS[level.pedlar_item]
+
 ## 从 s 往下搜：能不能赢。place_ok 为真时也允许放手里的灯。赢了的话 _line 是解法（依次落地的格子）。
 ## 搜到 cap 个局面还没完就停，capped 为真：这时候的"没赢"不算数
 func _solve(s: BoardSim, place_ok: bool, cap: int) -> Dictionary:
@@ -181,7 +213,8 @@ func _solve(s: BoardSim, place_ok: bool, cap: int) -> Dictionary:
 	_capped = false
 	_line.clear()
 	var won := s.won if s.finished else _search(s, place_ok)
-	return {"won": won, "line": _line.duplicate(), "states": _states, "capped": _capped}
+	var line: Array = _line.duplicate()
+	return {"won": won, "line": line, "skills": _skill_steps(s, line) if won else [], "states": _states, "capped": _capped}
 
 func _search(s: BoardSim, place_ok: bool) -> bool:
 	_states += 1
@@ -225,7 +258,39 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 			if c.place(t) and _search(c, place_ok):
 				_line.push_front(t)
 				return true
+	# 技能：玩家主动放的，不是走到哪一步自动触发的，所以和跳格子一样是搜索里的一种走法。
+	# 挑格子的技能每种目标各算一种走法；撒网、钓竿原地放。解法里技能步记成 "skill:x,y"（真游戏照着放技能，不跳）
+	if not s.skill_ready(): return false
+	if s.skill_picks_tile():
+		for t in s.skill_targets():
+			var c := s.clone()
+			c.use_skill(t)
+			_line.push_front(t)                      # 解法里只记格子；哪几步是技能，搜完由 _skill_steps 重走一遍算出来
+			if _search(c, place_ok): return true
+			_line.pop_front()
+	else:
+		var c := s.clone()
+		c.use_skill()
+		_line.push_front(s.pos)
+		if _search(c, place_ok): return true
+		_line.pop_front()
 	return false
+
+## 解法里哪几步是放技能（在 line 里是第几项）。解法是确定的格子序列，从头重走一遍就知道：
+## 跳得到的是普通一跳；跳不到、但技能能落到那一格的，是放技能。返回下标（从小到大），给的解法走不通返回空
+func _skill_steps(s: BoardSim, line: Array) -> Array:
+	var out: Array = []
+	var sim := s.clone()
+	for i in line.size():
+		var t: Vector2i = line[i]
+		if sim.finished: return []
+		if not sim.available().has(t):
+			if not sim.skill_ready() or not sim.skill_targets().has(t): return []
+			sim.use_skill(t)
+			out.append(i)
+		else:
+			sim.land(t)
+	return out
 
 ## 局面的指纹：主角在哪、连击、盾、手里的灯、纸伞、草鞋、棋盘上还剩什么、哪些格子碎了、开了、补给用过了。
 ## 不含步数（它记在 _memo 的值里）
@@ -233,8 +298,8 @@ func _key(s: BoardSim) -> String:
 	var ks: Array = s.things.keys()
 	ks.sort()
 	var parts: PackedStringArray = PackedStringArray()
-	parts.append("%d|%d,%d|%d|%d,%d|%d|%d,%d" % [int(s.combo), s.pos.x, s.pos.y, s.shields, s.back.x, s.back.y,
-		s.held, 1 if s.dash > 0.0 else 0, 1 if s.keep_combo else 0])
+	parts.append("%d|%d,%d|%d|%d,%d|%d|%d,%d|%d,%d" % [int(s.combo), s.pos.x, s.pos.y, s.shields, s.back.x, s.back.y,
+		s.held, 1 if s.dash > 0.0 else 0, 1 if s.keep_combo else 0, s.skill_charges, s.skill_uses])
 	for t in ks:
 		parts.append("%d,%d:%d" % [t.x, t.y, s.things[t]])
 	parts.append("|")
@@ -279,7 +344,10 @@ func _walk(s: BoardSim, left: int, acc: Dictionary) -> void:
 func _line_text(line: Array) -> String:
 	var parts: PackedStringArray = PackedStringArray()
 	for t in line:
-		parts.append('"%d,%d"' % [t.x, t.y])
+		if t is String:
+			parts.append('"%s"' % t)                        # 技能步："skill:x,y"
+		else:
+			parts.append('"%d,%d"' % [t.x, t.y])
 	return "[" + ", ".join(parts) + "]"
 
 
@@ -597,7 +665,7 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	if easy and not level.solution.is_empty():
 		# 简单档跳得远、步数多，局面最多，穷举最费时间：贴了解法就照着走一遍，走得通就是解得出（别的档走得通的它都走得通）
 		var s0 := _sim(level, board, r, wind, budget, 0.0)
-		var out0: Dictionary = s0.replay(level.solution)
+		var out0: Dictionary = s0.replay(level.solution, 500, level.skill_steps)
 		if not out0.won:
 			fail(tag + "：贴的解法走不通：%s" % _why(s0))
 			return
@@ -621,12 +689,12 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 		# 带着规矩（更鼓、追影、夜巡）走一遍：每步想 think 秒要过得去
 		if rules_now:
 			var again := _sim(level, board, r, wind, budget, _think)
-			var out: Dictionary = again.replay(line)
+			var out: Dictionary = again.replay(line, 500, res.skills)
 			if not out.won: fail(tag + "：解法每步想 %.0f 秒就走不通：%s" % [_think, _why(again)])
 			if twisted and not easy:
 				# 规矩关：想得慢一倍要过不去，规矩才真的在难为人（简单档的更鼓本来就宽 1.6 倍，不查）
 				var slow := _sim(level, board, r, wind, budget, _think * 2.0)
-				var out2: Dictionary = slow.replay(line)
+				var out2: Dictionary = slow.replay(line, 500, res.skills)
 				if out2.won: fail(tag + "：解法每步想 %.0f 秒也过得去，更鼓/影子没在难为人，把规矩收紧一点" % (_think * 2.0))
 				else: print("   规矩：每步想 %.0f 秒过得去，想 %.0f 秒过不去（%s）" % [_think, _think * 2.0, _why(slow)])
 	# 2. 步数余量、5. 活路：只量中等；规矩关不量活路
@@ -713,7 +781,7 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 		print("   试玩者：会省事的栽 %d 回、%d 分 %.0d 秒；老实的栽 %d 回、%d 分 %.0d 秒%s" % [int(smart.attempts) - 1, int(smart.time) / 60,
 			int(smart.time) % 60, int(plain.attempts) - 1, int(plain.time) / 60, int(plain.time) % 60, why])
 	var s := _sim(level, board, r, wind, budget, _think)
-	var out: Dictionary = s.replay(level.solution)
+	var out: Dictionary = s.replay(level.solution, 500, level.skill_steps)
 	if out.won:
 		print("   贴的解法：%d 步，走得通%s" % [level.solution.size(), "（带着规矩、每步想 %.0f 秒）" % _think if rules_now else ""])
 	else:

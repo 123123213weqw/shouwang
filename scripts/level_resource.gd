@@ -24,6 +24,14 @@ class_name LevelResource extends Resource
 @export var brittle_regrows := true
 ## 求解器算出来的一条解法：依次落地的格子（字符画的坐标）。真机机器人和测试照着它走一遍，核对"这一关真的过得去"
 @export var solution: Array[Vector2i] = []
+## solution 里哪几项（从 0 数）是放技能而不是跳：角色关的解法里技能是玩家主动放的。空的就是一路跳过去（守夜人的关）
+@export var skill_steps: Array[int] = []
+## 这一关最多放几次技能；-1 不限
+@export var skill_limit := -1
+## 货郎的担子里是什么：字符画里的一个字母（U 纸伞、L 莲蓬、B 食盒、H 斗笠……）。谜题关里由关卡指定，不随机；别的角色不看
+@export var pedlar_item := ""
+## 这一关是给哪个角色画的（角色资源的路径）；空的就是谁都能玩
+@export var for_character: String = ""
 
 ## 这一关的规矩（更鼓、追影……，一条规矩一个文件，见 scripts/twists/）：玩法因此不一样。
 ## 数写在关卡里；难度档不添规矩，只管松紧（Ruleset 的 twist_time_mul、twist_chase_mul）。空的就是只有基本的规矩

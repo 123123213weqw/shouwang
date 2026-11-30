@@ -53,7 +53,7 @@ var free_moves := false               # 跳格子不花步数。对战里有的�
 ## 技能选目标：有的技能要在棋盘上自己挑一格（守夜人点灯、钓叟收灯）。按下技能先进这个状态，
 ## 候选格子亮起来；WASD / 手柄十字键切换，A / 空格确认，B / Esc 取消（选的时候不扣充能）。
 ## 鼠标点一次候选格子选中，再点同一格确认。选够了才用掉充能。
-enum Aim { NONE, PLACE, COLLECT }
+enum Aim { NONE, PLACE, COLLECT, SKILL }
 var aiming := Aim.NONE
 var aim_left := 0                    # 还要选几格
 var aim_list: Array = []             # 现在能选的格子
@@ -1392,6 +1392,13 @@ func restart():
 ## 现在能选哪些格子。PLACE 是身边够得着的空格子；COLLECT 是场上摆着的灯
 func aim_candidates(kind: Aim) -> Array:
 	if kind == Aim.COLLECT: return grid.get_fish_tiles()
+	if kind == Aim.SKILL and Game.selected_character.active_effect == CharacterResource.ActiveEffect.TemporaryMovementIncrease:
+		var far: Array = []
+		for tile in grid.tiles.values():
+			if tile == character.target_tile or not tile.is_landable(): continue
+			if tile.object and tile.object.is_portal and not end_portal_instance.is_active: continue
+			far.append(tile)
+		return far
 	var out: Array = []
 	var here: Tile = character.target_tile
 	for tile in grid.tiles.values():
@@ -1438,6 +1445,36 @@ func aim_cancel() -> void:
 	popup("取消了")
 	_finish_aim(false)
 
+## 谜题关里技能落在玩家挑的那一格上（见 _puzzle_skill_picks）：
+##   小鼓手：一枚莲蓬；货郎：担子里那件道具（谜题关里由关卡指定，不随机）；船家少年：人飞过去（这一跳距离不限），连击减半
+func _skill_at(tile: Tile) -> void:
+	var ch := Game.selected_character
+	match ch.active_effect:
+		CharacterResource.ActiveEffect.AddCombo:
+			var fish := FISH.instantiate() as Fish
+			add_child(fish)
+			tile.object = fish
+			fish.global_position = tile.global_position
+			fish.load_resource(ch.spawned_upgrades[0])
+			popup("变出一枚莲蓬")
+		CharacterResource.ActiveEffect.SpawnUpgrade:
+			var fish := FISH.instantiate() as Fish
+			add_child(fish)
+			tile.object = fish
+			fish.global_position = tile.global_position
+			var kind: int = BoardGen.MAP_THINGS.get(current_level.pedlar_item, BoardGen.Thing.BOX)
+			fish.load_resource(_thing_resources.get(kind, available_upgrades[0]))
+			fish.is_upgrade = true
+			popup("开担")
+		CharacterResource.ActiveEffect.TemporaryMovementIncrease:
+			# 和不放技能时一样：加距离、跳过去；落地那一下 handle_movement 自己会把加的距离清掉。
+			# 连击减半照原来的规矩：起跳前就减
+			temporary_mov_distance += ch.value
+			combo = floor(combo / 2.0)
+			combo_control.set_combo(combo)
+			character.move_to(tile)
+			popup("一篙到底")
+
 ## 选中一格：放灯，或者把那盏灯收过来
 func aim_pick(tile: Tile) -> void:
 	if aiming == Aim.NONE or tile == null or not aim_list.has(tile): return
@@ -1452,6 +1489,8 @@ func aim_pick(tile: Tile) -> void:
 		tile.object = fish
 		fish.load_resource(fishes[min(floor(randf() * fish_level), fishes.size() - 1)])
 		popup("点了一盏灯")
+	elif aiming == Aim.SKILL:
+		_skill_at(tile)
 	else:
 		collect_remote(tile)
 		popup("收了一盏灯")
@@ -1769,6 +1808,15 @@ func _add_rule_hud() -> void:
 	rule_hud.setup(ruleset)
 	rule_hud.show_wind(wind_dir)
 
+## 谜题关里，角色的技能是不是"落在哪一格由玩家挑"的那种：小鼓手的莲蓬、货郎担子里的道具、船家少年的一篙。
+## （守夜人的点灯、钓叟的收灯本来就走选目标。）谜题关的解法要可复现，落点不能随机；生成关和对战里照旧随机落
+func _puzzle_skill_picks(ch: CharacterResource) -> bool:
+	if current_level == null or not current_level.puzzle: return false
+	match ch.active_effect:
+		CharacterResource.ActiveEffect.AddCombo, CharacterResource.ActiveEffect.SpawnUpgrade, CharacterResource.ActiveEffect.TemporaryMovementIncrease:
+			return true
+	return false
+
 func trigger_active_effect():
 	if aiming != Aim.NONE: return
 	if character.is_jumping: return;
@@ -1777,10 +1825,13 @@ func trigger_active_effect():
 	# 要在棋盘上挑格子的技能：先进"选目标"，选够了才用掉（选的时候取消不消耗）。
 	# 没有能选的格子（身边没空位、场上没灯）就退回原来那样，直接放
 	var aiming_skill := false
+	# 谜题关里技能是玩家主动放的：落在哪一格由玩家挑（和钓竿、点灯一个流程）。不然落点是随机的，谜题保证不了
 	if ch.active_effect == CharacterResource.ActiveEffect.SpawnFishes:
 		aiming_skill = begin_aim(Aim.PLACE, maxi(int(ch.value), 1))
 	elif ch.active_effect == CharacterResource.ActiveEffect.LootFishesForMaxMoves:
 		aiming_skill = begin_aim(Aim.COLLECT, maxi(int(ch.value), 1))
+	elif _puzzle_skill_picks(ch):
+		aiming_skill = begin_aim(Aim.SKILL, 1)
 	if aiming_skill:
 		active_control.trigger_effect_audio.play()
 		update_moves_left()
