@@ -1296,6 +1296,52 @@ func debug_music() -> String:
 	if problems.is_empty(): return "RESULT 音乐：通过（%s）" % text
 	return "RESULT 音乐：没过（%s；%s）" % ["；".join(problems), text]
 
+## 音效：挂在 SFX 总线上的播放器里装的是不是现在生成的这一套（tools/audio/sfx.py）。换了音效以后在游戏里调一下，
+## 标题页调一次、进了关卡再调一次——我听不见，只能让它自己报。每个播放器报它装了几条、各多长；
+## 有空的、有不到 0.3 秒的（旧的那一套，点击、悬停、跳跃都不到 0.3 秒）就报没过。
+##   call pad_adapter.gd debug_sfx
+func debug_sfx() -> String:
+	var scene := get_tree().current_scene
+	if scene == null: return "RESULT 音效：没过，现在没有场景"
+	var problems: Array[String] = []
+	var seen := {}                                           # 播放器的名字和它的几条音频 → 有几个这样的播放器
+	for kind in ["AudioStreamPlayer", "AudioStreamPlayer3D", "AudioStreamPlayer2D"]:
+		for child in scene.find_children("*", kind, true, false):
+			if str(child.get("bus")) != "SFX" or str(child.name).begins_with("Opening"): continue      # 开场动画的声音不归这儿管
+			var who := str(child.name)
+			var stream: AudioStream = child.get("stream")
+			var lengths: Array[float] = []
+			var bad := ""
+			if stream is AudioStreamRandomizer:
+				var bag := stream as AudioStreamRandomizer
+				for k in bag.get_streams_count():
+					var one: AudioStream = bag.get_stream(k)
+					if one == null:
+						bad = "第 %d 条是空的" % k
+						break
+					lengths.append(one.get_length())
+			elif stream == null:
+				bad = "没有装音频"
+			else:
+				lengths.append(stream.get_length())
+			if lengths.is_empty():
+				bad = "一条音频都没有"
+			for length in lengths:
+				if length < 0.3:
+					bad = "有一条只有 %.2f 秒（还是旧的那一套）" % length
+			if bad != "":
+				problems.append("%s %s" % [who, bad])
+			lengths.sort()
+			var key := "%s：%d 条，%.2f–%.2f 秒" % [who, lengths.size(), lengths[0] if not lengths.is_empty() else 0.0, lengths[-1] if not lengths.is_empty() else 0.0]
+			seen[key] = int(seen.get(key, 0)) + 1
+	if seen.is_empty(): return "RESULT 音效：没过，这个场景里没有挂在 SFX 总线上的播放器"
+	var lines: Array[String] = []
+	for key: String in seen:
+		lines.append(key if int(seen[key]) == 1 else "%s ×%d" % [key, seen[key]])
+	var text := "；".join(lines)
+	if problems.is_empty(): return "RESULT 音效：通过（%s）" % text
+	return "RESULT 音效：没过（%s；%s）" % ["；".join(problems), text]
+
 ## 换关的过渡（scripts/uis/scene_transition_control.gd，样式在 scripts/uis/transitions/）。在游戏里调：
 ##   call pad_adapter.gd debug_transition 0 [往回数第几趟]   现在是随机还是固定的一种、最近一趟（或者往回数第几趟）量出来的数
 ##                                                  （用的是哪一种、盖住和掀开各多久、最长的一帧多长；卡了就报"没过"）
