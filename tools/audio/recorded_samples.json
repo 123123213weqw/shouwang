@@ -1,0 +1,455 @@
+{
+ "vcsl_revision": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+ "samples": [
+  {
+   "family": "gong",
+   "file": "china-gong.mp3",
+   "url": "https://cdn.freesound.org/previews/240/240156_3597112-hq.mp3",
+   "sha256": "d534cb17adbad9ee3ab1357b0ccc843319b7c1760fea305c33e6d9d96f7fc067",
+   "note": null,
+   "start": 0.3,
+   "end": 5.2,
+   "credit": "the_very_Real_Horst",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/the_very_Real_Horst/sounds/240156/"
+  },
+  {
+   "family": "tranh",
+   "file": "B1_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/B1_mf_1.wav",
+   "sha256": "2a3398f54916fbc6a618cc90ad6cbe86abb4578ad52cd524d700ed39c2aaabe5",
+   "note": 47.009,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "b2_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/b2_mf_1.wav",
+   "sha256": "94c973b854c9aefdfa91eab26953e424b0799a927780d54efc1a8af27265478f",
+   "note": 58.995,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "B3_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/B3_mf_1.wav",
+   "sha256": "df91841b4552f2367334ceafaf5a4d839bd5aa57721f0e360ccebd94d7b70c53",
+   "note": 70.994,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "B4_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/B4_mf_1.wav",
+   "sha256": "782da5b4bd0951d4f8d75fb13c3f86db0f733ed95dca0676e859b010a24ea42a",
+   "note": 82.968,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "C#2_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/C%232_mf_1.wav",
+   "sha256": "8a7c5756217b84265eafa274623c988ed5b173b743fb00ae7e6cbe2bc3557a45",
+   "note": 49.122,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "C#3_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/C%233_mf_1.wav",
+   "sha256": "2b03d7243bdced595cfaa6d87afc8e68eafd74a0ef7d1221271209f66a8ce0fc",
+   "note": 61.391,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "C#4_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/C%234_mf_1.wav",
+   "sha256": "1a42d60aa511a50a5593bf9cc9c9754ba02a327091940eaeed9fc0ea19b1a0bc",
+   "note": 72.95,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "D#2_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/D%232_mf_1.wav",
+   "sha256": "982bdfa49a1cedbfb1c9e142f597b580b7024905fd6d405b9f5211c7101cae38",
+   "note": 51.041,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "D#3_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/D%233_mf_1.wav",
+   "sha256": "9995e1e0c4279780ad4ec1cdc0b9ffede9cfd9239639f60de5906e002830c100",
+   "note": 63.131,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "D#4_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/D%234_mf_1.wav",
+   "sha256": "aa65c890fc7ecbaba2a02cdd51a5a32ce695eff901280fdabbd9e6829996c68a",
+   "note": 75.051,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "F#2_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/F%232_mf_1.wav",
+   "sha256": "94cd0320b44d8c2de26f97254029a714559e9c86912a1e8037d6cc2fcc2ad1a2",
+   "note": 54.002,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "F#3_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/F%233_mf_1.wav",
+   "sha256": "bf57662192fdf0cdaccffdaf40dc0c0b1008e7d02ee5452a2584fcc91248bfa5",
+   "note": 65.897,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "F#4_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/F%234_mf_1.wav",
+   "sha256": "16fa2a1e4702c7045efa3db2db1cf3fe8cf0dbf76608befbbec12a7496949646",
+   "note": 78.024,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "G#2_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/G%232_mf_1.wav",
+   "sha256": "201f24411976a2ed6b6954d8e56aea4e28187cfc50cc4731a8c868a657328221",
+   "note": 56.074,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "G#3_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/G%233_mf_1.wav",
+   "sha256": "e5606a3d944a54e5f4f0b8e69885262d893d67658f43ac9f03b2fcaf9ff9dd6f",
+   "note": 67.964,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh",
+   "file": "G#4_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/G%234_mf_1.wav",
+   "sha256": "e45ed24defd9851a56f4752c684cb13812a77686f7b9baf5bf20f51fe106f243",
+   "note": 80.053,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "B1_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/B1_f_1.wav",
+   "sha256": "b861175fa12d69358fb4ffdd3b76c94e276b480390c3f867b69c4dce077c2084",
+   "note": 46.997,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "B2_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/B2_f_1.wav",
+   "sha256": "ca40d095c4410f98a4e26e9dc90c678ea975cebc3acbd61094dfbfdfb75f9925",
+   "note": 59.329,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "B3_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/B3_f_1.wav",
+   "sha256": "8c16a56d6203ea19d3293ca92fd3f06f87cbf79d43ceca7c9b428801cdc0851d",
+   "note": 70.974,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "B4_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/B4_f_1.wav",
+   "sha256": "c9cc1e39ef54bd25d428f7eee720126675f3c713ab61ea650cd2a20bf1e8e64a",
+   "note": 82.901,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "C#2_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/C%232_f_1.wav",
+   "sha256": "8f0a6d94d29c3880ce66d3fd9f06e047c959754a438ec172c6e5b5bf36fb1e77",
+   "note": 49.382,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "C#3_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/C%233_f_1.wav",
+   "sha256": "33b26fcb4f3b7ea58e0a4cc530c79c67ba480237d0dab965acf177defbdbab73",
+   "note": 61.715,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "C#4_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/C%234_f_1.wav",
+   "sha256": "9fd9f392e2cca8a0ec812b9297161207c98dc8bdc95875a2af43be7bbccd631b",
+   "note": 72.989,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "D#2_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/D%232_f_1.wav",
+   "sha256": "439cce06c37f949486d488087b861d21a2c3e9831d10a8d6634300cc37cafcf4",
+   "note": 51.353,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "D#3_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/D%233_f_1.wav",
+   "sha256": "2432788259f73fbfc5b1cb2d91938b6e52d88585fc29a1d9200ee65157c70a91",
+   "note": 63.15,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "D#4_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/D%234_f_1.wav",
+   "sha256": "f851b91afc5b20e85ee22d6a645a6716bd319b3aaf071d3f4d096a13465886c0",
+   "note": 75.039,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "F#2_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/F%232_f_1.wav",
+   "sha256": "45685d2f39a01531bdc16182fe7658ff8737a602ed3f1f8b53f7ff02dc00800a",
+   "note": 54.19,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "F#3_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/F%233_f_1.wav",
+   "sha256": "c7007738a2202fce50d71b000ab56863ec7edc510429037d98c89772a694bf71",
+   "note": 65.958,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "F#4_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/F%234_f_1.wav",
+   "sha256": "1ab085779be1d32283a9bb15802011a7f629e91780e98538fa47cb94359908ae",
+   "note": 77.95,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "G#2_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/G%232_f_1.wav",
+   "sha256": "a280d0766287b3cbe6fe700b60d9a629c3d864959d870504f819ffff8b69b0d4",
+   "note": 56.378,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "G#3_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/G%233_f_1.wav",
+   "sha256": "ab589be15e000a0fab45e37c979c4f16c330e95a5c2a5e450a392037d1747985",
+   "note": 68.0,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "tranh_f",
+   "file": "G#4_f_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Dan%20Tranh/Normal/G%234_f_1.wav",
+   "sha256": "e83cd250aaae7f1608d4c102ce49eac6bad237560449eec59da9bea5d88991d6",
+   "note": 79.972,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0"
+  },
+  {
+   "family": "bass_normal",
+   "file": "bass-normal-g1.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383707_394391-hq.ogg",
+   "sha256": "de3c6e1b56b8b17ba58bc0377939c2fb0b206f66d1fbb38fd7ebe38ca60e75f1",
+   "note": 30.9,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383707/"
+  },
+  {
+   "family": "bass_normal",
+   "file": "bass-normal-g#1.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383710_394391-hq.ogg",
+   "sha256": "e397cec0a1ca4ed1a21da90b4d363277ee70f6be37bab9d6222dc12ec53a848f",
+   "note": 32.0,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383710/"
+  },
+  {
+   "family": "bass_normal",
+   "file": "bass-normal-g2.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383706_394391-hq.ogg",
+   "sha256": "af8dab85b1f3b32b91b12637bd0a6f3059e151baf376e96fe29bee307bee0831",
+   "note": 43.0,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383706/"
+  },
+  {
+   "family": "bass_normal",
+   "file": "bass-normal-g#2.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383709_394391-hq.ogg",
+   "sha256": "1253e3b185d479a546c53f45e195ce9e1434216e920515da38246ba9ec3ca601",
+   "note": 44.0,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383709/"
+  },
+  {
+   "family": "bass_normal",
+   "file": "bass-normal-g3.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383705_394391-hq.ogg",
+   "sha256": "c8be000b72882bbb79c013b5e645f485e8fce2248b8de42971eca3a8f7451dde",
+   "note": 55.0,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383705/"
+  },
+  {
+   "family": "bass_normal",
+   "file": "bass-normal-g#3.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383708_394391-hq.ogg",
+   "sha256": "f00ec13ec9ebab090257446c4c7f20cda7b4252b4b71883db156c00fd9147c50",
+   "note": 56.0,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383708/"
+  },
+  {
+   "family": "bass_normal",
+   "file": "bass-normal-f4.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383711_394391-hq.ogg",
+   "sha256": "6127b00d624d6d33512f53d0cbc43148bf98a0a4ac2d7b7b20e1b808fa10d3ca",
+   "note": 65.0,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383711/"
+  },
+  {
+   "family": "bass_stop",
+   "file": "bass-stop-c2.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383700_394391-hq.ogg",
+   "sha256": "d43690aeee831423b3dc07edd4002481a78781e3bc02a3fc0258037b4b415123",
+   "note": 35.9,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383700/"
+  },
+  {
+   "family": "bass_stop",
+   "file": "bass-stop-c3.ogg",
+   "url": "https://cdn.freesound.org/previews/383/383701_394391-hq.ogg",
+   "sha256": "46875d12c383ff9db678d08c088f70dbaa89aa51fd00346cff14369a321627f3",
+   "note": 47.8,
+   "credit": "pjcohen",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/pjcohen/sounds/383701/"
+  },
+  {
+   "family": "kick",
+   "file": "drum-kick.mp3",
+   "url": "https://cdn.freesound.org/previews/689/689557_14999894-hq.mp3",
+   "sha256": "3d34de4efbb009a758e7dd6b2be23ce2da033968cd6ce7bc0867c515e9373004",
+   "note": null,
+   "credit": "Shōtotsu",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/people/Sh%C5%8Dtotsu/sounds/689557/"
+  },
+  {
+   "family": "hat",
+   "file": "HiHat_Close_rr1_Mid.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hi-Hat%20Cymbal/HiHat_Close_rr1_Mid.wav",
+   "sha256": "4e4dbb4ddbeea653f95c2c229685fd5966ed9492fb8489d89d19dbd864f1a6b4",
+   "note": null,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0",
+   "source": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_Close_rr1_Mid.wav"
+  },
+  {
+   "family": "hat",
+   "file": "HiHat_Close_rr2_Mid.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hi-Hat%20Cymbal/HiHat_Close_rr2_Mid.wav",
+   "sha256": "7a6c73b5ea831498d5c5c596b464a57e380cdc7dd2ab697bf10a2696b7f1987d",
+   "note": null,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0",
+   "source": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_Close_rr2_Mid.wav"
+  },
+  {
+   "family": "hat_open",
+   "file": "HiHat_HitO_rr1_Mid.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hi-Hat%20Cymbal/HiHat_HitO_rr1_Mid.wav",
+   "sha256": "fa492ec14cc6924b43ad5fcf9e9a0f406d926998835bde2eb5847cd15ad25be7",
+   "note": null,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0",
+   "source": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitO_rr1_Mid.wav"
+  },
+  {
+   "family": "xstick",
+   "file": "Snare4_Xstick_v2_rr1_Mid.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Snare%20Drum%2C%20Modern%203/Snare4_Xstick_v2_rr1_Mid.wav",
+   "sha256": "547988ba9c75ac4cb54222c240f0ee56f6224b0578fa87a044e182b9cfd8c135",
+   "note": null,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0",
+   "source": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck Membranophones/Snare Drum, Modern 3/Snare4_Xstick_v2_rr1_Mid.wav"
+  },
+  {
+   "family": "xstick",
+   "file": "Snare4_Xstick_v2_rr2_Mid.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Snare%20Drum%2C%20Modern%203/Snare4_Xstick_v2_rr2_Mid.wav",
+   "sha256": "a32af6ae5f725f68386012c61737ebd151de993317eb23a1e92ecce7942e6680",
+   "note": null,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0",
+   "source": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck Membranophones/Snare Drum, Modern 3/Snare4_Xstick_v2_rr2_Mid.wav"
+  }
+ ]
+}

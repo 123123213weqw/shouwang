@@ -241,6 +241,24 @@ python3 tools/audio/voice.py A      # 收拾干净（去底噪、掐空白、对
 
 放进去以后不用改任何东西：开场播到第 0.3 秒时这句放出来，开场自己的声音轻一截，说完回来。没有这个文件就不放。
 
+## 音乐
+
+标题页和关卡里循环的两首是用脚本排出来的，中西结合：筝在前面（旋律和分解和弦），底下是真贝斯（低音提琴的拨弦）和一套轻鼓。和开场动画的声音一样，每次算出来一模一样；不一样的是乐器不是算的，是实录的采样（全部 CC0）：筝、踩镲、边击来自 [VCSL](https://github.com/sgossner/VCSL)，贝斯、底鼓、锣来自 Freesound。每一条从哪儿来、谁录的、什么许可，都在 `tools/audio/recorded_samples.json` 里。
+
+```bash
+python3 -m pip install soundfile                                   # 读采样要多这一样（算开场声音的那几个脚本只用 numpy）
+python3 tools/audio/music.py --fetch-samples                       # 第一次：按清单取采样到 tools/audio/recordings/（不进仓库），逐个核对校验值
+python3 tools/audio/music.py                                       # 生成两首，覆盖 assets/audio/ 里原来的两个文件名
+python3 tools/audio/music.py --no-drums --output builds/music      # 不要鼓的版本，写到别处听着比
+python3 tools/audio/music.py --check                               # 重新生成一遍，核对 assets/audio/ 里的两首是不是就这样
+```
+
+Freesound 的 CDN 在有的网络下不让下（403）：换一台机器取，把 `recordings/` 整个目录拷过来也一样。
+
+曲子是 D 大调：标题曲 132 拍/分、50.9 秒，关卡曲 84 拍/分、91.4 秒，头尾相接地循环。每小节把和弦音分解开当伴奏，旋律是十几条四小节的短句；贝斯每小节弹根音、五度，最后半拍一个走向下一个根音的经过音；底鼓 1、3 拍，边击 2、4 拍，踩镲每半拍一下，每段开头一声锣。改旋律在 `TITLE_PHRASES` / `GAME_PHRASES`，改和弦在 `SCORES`。
+
+这些脚本我自己听不见，轻重是量出来的，都写在 `tools/audio/music.py` 的开头：贝斯的响度比筝低 3 LU，底鼓的峰值比筝低 5 分贝，其余的鼓依次往下。成品的响度和换掉的那两首一样（标题曲 −16.3 LUFS，关卡曲 −19.0 LUFS），所以音效的轻重不用重新配；峰值的上限是 −1.5 dBFS。嫌贝斯不够重或者鼓吵，改 `BASS_LU`、`DRUMS` 里的数，重新生成就行。
+
 ## 背景：一条夜里的河
 
 标题页和游戏里是同一条河，全是实时算的，没有背景图：暗底、几道细细的水纹（弯弯曲曲、断断续续，从远处往近处流）、暖色的河灯。河灯用的是 `assets/sprites/upgrades/fish.png` 那张涂鸦（开场「一灯破夜」里飞进标志的也是它），底下一团暖光、一道倒影，火苗会晃。
@@ -564,7 +582,7 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | `assets/audio/` | 音乐和音效 |
 | `tools/gen_campaign.py` | 巡夜 12 关的棋盘 |
 | `tools/art/` | 画贴图的脚本，每张图都能从脚本重新画出来 |
-| `tools/audio/` | 算开场声音的脚本，每一段都能从脚本重新算出来 |
+| `tools/audio/` | 算开场声音、排音乐的脚本，每一段都能从脚本重新算出来 |
 | `assets/audio/opening/` | 开场动画的声音（算出来的）；`voice<A>.wav` 在的话是真人录的旁白 |
 | `tools/test_boards.gd`、`tools/tune_deals.gd` | 棋盘逻辑和摆棋的自动测试；难度扫描 |
 | `tools/tier_rates.gd` | 难度四档的过关率：机器人每一档打多少局 |

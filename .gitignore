@@ -8,6 +8,9 @@ builds/
 # 导出时各平台要用到的密钥都存在这个文件里，绝不进仓库
 export_credentials.cfg
 
+# 音乐用的实录采样：tools/audio/music.py --fetch-samples 按清单取（出处和校验值在 recorded_samples.json），不进仓库
+tools/audio/recordings/
+
 # 系统和编辑器的杂物
 .DS_Store
 *.tmp
