@@ -1,5 +1,5 @@
-# 导出包自检（谜题关）：包里读得到重画的第 3 到 8 关和新效果的道具。进游戏，第 8 关摆得对（亭子、木桩上的灯、更鼓 40 秒、不带手里的灯），
-# 第 3 关摆得对，再在第 9 关上现摆小局面验铜钱（搁着灯的桩不动）、钓竿、捞网（跳以前离线算、落地以后逐格比对）。
+# 导出包自检（谜题关）：包里读得到重画的谜题关和新效果的道具。进游戏，第 8 关摆得对（亭子、木桩上的灯、更鼓、不带手里的灯），
+# 第 3 关摆得对，第 18 关（收尾的一关）摆得对，再在第 10 关（有障碍的图）上现摆小局面验铜钱（搁着灯的桩不动；跳以前离线算、落地以后逐格比对）。
 # 给 agent.sh 的 smoke 用（先 export）：tools/playtest/agent.sh a7 smoke tools/playtest/steps_export_puzzles.txt f_smoke_puzzles
 call pad_adapter.gd debug_unlock_all
 click_btn PlayButton
@@ -20,18 +20,17 @@ sleep 10
 call pad_adapter.gd debug_puzzle_check start
 snap l3
 
-call pad_adapter.gd debug_goto_level 9
+call pad_adapter.gd debug_goto_level 18
 sleep 10
+call pad_adapter.gd debug_puzzle_check start
+snap l18
+
+call pad_adapter.gd debug_goto_level 10
+sleep 10
+call pad_adapter.gd debug_puzzle_check start
 call pad_adapter.gd debug_puzzle_scene coin_post
-call pad_adapter.gd debug_puzzle_hop 3 1
+call pad_adapter.gd debug_puzzle_hop 15 2
 sleep 4
 call pad_adapter.gd debug_puzzle_check match
-call pad_adapter.gd debug_puzzle_scene cane
-call pad_adapter.gd debug_puzzle_hop 3 1
-sleep 5
-call pad_adapter.gd debug_puzzle_check match
-call pad_adapter.gd debug_puzzle_scene net
-call pad_adapter.gd debug_puzzle_hop 3 1
-sleep 5
-call pad_adapter.gd debug_puzzle_check match
-snap net
+call pad_adapter.gd debug_puzzle_cells
+snap coin_post

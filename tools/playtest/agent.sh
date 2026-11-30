@@ -10,8 +10,6 @@
 #   rates [局数=200] [每步想几秒=1.0] [档的id，逗号隔开] ['set=名字=值 …']   难度四档的过关率：机器人（随手玩的打法）每一档打多少局、
 #                             每关过了多少（tools/tier_rates.gd）。最后的参数临时改 .tres 里的数再量，例如 'set=moves_cap_add=0 set=moves_bonus=2'
 #   check                   只检查脚本解析不解析得过，报出哪一行有错（比导入快；写代码的时侯先过这一道）
-#   twists [局数=40] [从第几关=13] [档，逗号隔开]   给换了样子、带着规矩的关卡把关（tools/twist_probe.gd）：每一关摆不摆得出、照路线走能不能过、
-#                             随手玩能过多少，并且按"每步想 2/4/6/8 秒"各量一遍（更鼓、追影只对想得慢的人起作用）
 #   import                  在 V100 上导入两遍，打印报错（不是 0 就是有问题）
 #   boards                  棋盘的自动测试（不开窗口，直接跑脚本）
 #   puzzles [从第几关=3] [到第几关=18] ['only=5,6 depth=3 …']
@@ -45,7 +43,7 @@
 #   clean                   停掉并删掉 V100 上这个标签的目录（做完以后一定要执行，base 不用删）
 #   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1 → 四档的规矩自检 →
 #                             四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 →
-#                             关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 关卡把关 → 谜题把关 →
+#                             关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 →
 #                             谜题关的道具（真游戏）→ 不动脑必输（真游戏） → 试玩入口，
 #                             哪一步没过就停在那一步
 # 截图取回到 $SW_OUT（默认 builds/shots/<标签>/）。开了游戏的命令哪一步没过，退出码就不是 0。
@@ -129,7 +127,7 @@ EXCLUDE="--exclude .git --exclude .godot --exclude builds --exclude .DS_Store --
 [ "$TAG" != base ] && EXCLUDE="$EXCLUDE --include assets/audio/opening --include 'assets/audio/opening/***' --exclude 'assets/audio/*'"
 case "$CMD" in
 	# 用得到服务器上那几个脚本的命令，先把脚本传上去
-	setup|sync|check|boards|rates|twists|export|fetch|pull|clean|all) ;;
+	setup|sync|check|boards|rates|export|fetch|pull|clean|all) ;;
 	*) push_bin ;;
 esac
 case "$CMD" in
@@ -311,46 +309,27 @@ REMOTE_SH
 	practice)
 		SW_START_LEVEL=13 "$0" "$TAG" drive tools/playtest/steps_practice.txt practice || { echo "RESULT 试玩入口：没过"; exit 1; }
 		;;
-	twists)
-	# 给换了样子、带着规矩的关卡把关。参数在这儿拼成一串，放在远端的环境变量里带过去（ssh 不保留引号）
-	RUNS="${3:-40}"; FROM="${4:-13}"; TIERS="${5:-}"; EXTRA="${6:-}"
-	USER_ARGS="runs=$RUNS from=$FROM"
-	[ -n "$TIERS" ] && USER_ARGS="$USER_ARGS tiers=$TIERS"
-	[ -n "$EXTRA" ] && USER_ARGS="$USER_ARGS $EXTRA"
-	$SSH "$HOST" "SW_TWIST_ARGS='$USER_ARGS' bash -s '$REMOTE'" <<'REMOTE_SH' | cut -c1-240
-G=~/apps/godot/Godot_v4.7.2-stable_linux.x86_64
-R="$1"; cd "$R/project" || exit 1
-$G --headless --path . --script res://tools/twist_probe.gd -- $SW_TWIST_ARGS > "$1/twists.log" 2>&1
-code=$?
-errs=$(grep -a -c 'SCRIPT ERROR\|^ERROR:' "$1/twists.log")
-# 字符画（加了 ascii=1 才有）每一行都以"      | "开头，看总表的时侯滤掉；要看就到服务器上读 twists.log
-grep -a -v '^      | ' "$1/twists.log" | head -n 190
-[ "$errs" = 0 ] || { grep -a -A6 'SCRIPT ERROR\|^ERROR:' "$1/twists.log" | head -n 30; }
-if [ "$code" = 0 ] && [ "$errs" = 0 ] && grep -a -q 'RESULT failures=0' "$1/twists.log"; then
-	echo "RESULT 关卡把关：通过（完整日志在 $1/twists.log）"
-else
-	echo "RESULT 关卡把关：没过（退出码 $code，脚本报错 $errs 条，完整日志在 $1/twists.log）"
-	exit 1
-fi
-REMOTE_SH
-		exit ${PIPESTATUS[0]} ;;
 	puzzles)
 	# 谜题关的把关（tools/puzzle_solver.gd，不开窗口）。参数在这儿拼成一串，放在远端的环境变量里带过去（ssh 不保留引号）
 	FROM="${3:-3}"; TO="${4:-18}"; EXTRA="${5:-}"
 	USER_ARGS="from=$FROM to=$TO"
 	[ -n "$EXTRA" ] && USER_ARGS="$USER_ARGS $EXTRA"
-	$SSH "$HOST" "SW_PUZZLE_ARGS='$USER_ARGS' bash -s '$REMOTE'" <<'REMOTE_SH' | cut -c1-260
+	# 日志文件名：只量一档的时侯带上档名（四档可以四个进程并行，各写各的），量全了的叫 puzzles.log
+	PTAG="$(printf '%s\n' $EXTRA | sed -n 's/^tiers=//p')"
+	$SSH "$HOST" "SW_PUZZLE_ARGS='$USER_ARGS' SW_PUZZLE_TAG='${PTAG:-main}' bash -s '$REMOTE'" <<'REMOTE_SH' | LC_ALL=en_US.UTF-8 awk '{ if ($0 ~ /solution \[/ || length($0) <= 260) print; else print substr($0, 1, 260) }'
 G=~/apps/godot/Godot_v4.7.2-stable_linux.x86_64
 R="$1"; cd "$R/project" || exit 1
-$G --headless --path . --script res://tools/puzzle_solver.gd -- $SW_PUZZLE_ARGS > "$1/puzzles.log" 2>&1
+LOG="$1/puzzles.log"
+[ "$SW_PUZZLE_TAG" = main ] || LOG="$1/puzzles.$SW_PUZZLE_TAG.log"
+$G --headless --path . --script res://tools/puzzle_solver.gd -- $SW_PUZZLE_ARGS > "$LOG" 2>&1
 code=$?
-errs=$(grep -a -c 'SCRIPT ERROR\|^ERROR:' "$1/puzzles.log")
-grep -a -v 'RESULT failures' "$1/puzzles.log" | head -n 600
-[ "$errs" = 0 ] || { grep -a -A6 'SCRIPT ERROR\|^ERROR:' "$1/puzzles.log" | head -n 30; }
-if [ "$code" = 0 ] && [ "$errs" = 0 ] && grep -a -q 'RESULT failures=0' "$1/puzzles.log"; then
-	echo "RESULT 谜题把关：通过（完整日志在 $1/puzzles.log）"
+errs=$(grep -a -c 'SCRIPT ERROR\|^ERROR:' "$LOG")
+grep -a -v 'RESULT failures' "$LOG" | head -n 600
+[ "$errs" = 0 ] || { grep -a -A6 'SCRIPT ERROR\|^ERROR:' "$LOG" | head -n 30; }
+if [ "$code" = 0 ] && [ "$errs" = 0 ] && grep -a -q 'RESULT failures=0' "$LOG"; then
+	echo "RESULT 谜题把关：通过（完整日志在 $LOG）"
 else
-	echo "RESULT 谜题把关：没过（退出码 $code，脚本报错 $errs 条，完整日志在 $1/puzzles.log）"
+	echo "RESULT 谜题把关：没过（退出码 $code，脚本报错 $errs 条，完整日志在 $LOG）"
 	exit 1
 fi
 REMOTE_SH
@@ -432,9 +411,6 @@ REMOTE_SH
 		# 关卡的规矩（更鼓、追影）在游戏里的样子，顺带第四章六张图各载入一遍
 		echo "========== 关卡的规矩 =========="
 		"$0" "$TAG" drive tools/playtest/steps_twists.txt twists || { echo "RESULT 完整回归：没过，停在「关卡的规矩」"; exit 1; }
-		# 带规矩的关机器人把不把关：每关摆不摆得出、照路线走能不能过、随手玩能过多少（按每步想 2/4/6/8 秒）
-		echo "========== 关卡把关 =========="
-		"$0" "$TAG" twists 60 13 || { echo "RESULT 完整回归：没过，停在「关卡把关」"; exit 1; }
 		# 谜题关：解得出、钥匙必需、不动脑的过不了、活路宽度
 		echo "========== 谜题把关 =========="
 		"$0" "$TAG" puzzles || { echo "RESULT 完整回归：没过，停在「谜题把关」"; exit 1; }

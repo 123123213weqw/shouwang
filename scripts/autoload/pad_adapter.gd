@@ -2250,7 +2250,7 @@ func _kind_of(fish: Fish) -> int:
 ##   call pad_adapter.gd debug_puzzle_check at 11,0            主角站在字符画的这一格上（纸伞跳过了水面）
 ##   call pad_adapter.gd debug_puzzle_check oneway 4,0|5,0     这几块脆格碎了，等了以后也没长回来
 ##   call pad_adapter.gd debug_puzzle_check wheel 5            水车卷过：收到 5 盏
-##   call pad_adapter.gd debug_puzzle_scene coin               在第 9 关（有障碍的图）上摆一个试道具的小局面：coin、coin_post、cane、net
+##   call pad_adapter.gd debug_puzzle_scene coin_post       在第 10 关（有障碍的图）上摆一个试铜钱的小局面：coin、coin_post
 ##   call pad_adapter.gd debug_puzzle_hop 3 1                  主角跳到这一格。跳以前先按离线的规矩（BoardSim，求解器用的那一套）
 ##                                                                算出"落了这一步以后"的局面记下来
 ##   call pad_adapter.gd debug_puzzle_check match              落地以后（等它演完）比对：棋盘上每格的东西、连击、步数、盾、墙开没开，
@@ -2317,8 +2317,9 @@ func debug_puzzle_stand(x: int, y: int) -> String:
 	main.update_tiles_color()
 	return "OK 主角站到了 (%d, %d)" % [x, y]
 
-## 摆一个试道具的小局面：先把棋盘上的东西全清掉，主角站到 (3,0)，连击、盾清零，步数给满。
-## 要在有障碍的图上用（第 9 关 巷陌：x=4 和 x=8 两列是障碍）
+## 摆一个试铜钱的小局面：先把棋盘上的东西全清掉，主角站到 (16,2)，连击、盾清零，步数给满。
+## 要在有障碍的图上用（第 10 关 堡墙：离主角两格以内，(13,2)、(14,2)、(14,3) 是障碍，(13,3) 在两格以外）。
+## 钓竿、捞网不现摆局面，各在它自己那一关上照解法走到道具跟前、跳上去验（tools/playtest/steps_puzzles.txt）
 func debug_puzzle_scene(scene: String) -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game"
@@ -2335,25 +2336,18 @@ func debug_puzzle_scene(scene: String) -> String:
 	main.item_busy = false
 	main.moves_left = main.max_moves_left
 	main.update_moves_left()
-	debug_puzzle_stand(3, 0)
+	debug_puzzle_stand(16, 2)
 	var said: Array[String] = []
 	match scene:
 		"coin":
-			said.append(debug_puzzle_place("C", 3, 1))
-		"coin_post":
-			said.append(debug_puzzle_place("T", 4, 1))
-			said.append(debug_puzzle_place("C", 3, 1))
-		"cane":
-			for at in [[2, 0], [1, 1], [10, 3]]: said.append(debug_puzzle_place("o", at[0], at[1]))
-			said.append(debug_puzzle_place("T", 8, 4))
-			said.append(debug_puzzle_place("A", 3, 1))
-		"net":
-			for at in [[6, 0], [7, 0], [6, 1], [7, 2]]: said.append(debug_puzzle_place("o", at[0], at[1]))
-			said.append(debug_puzzle_place("N", 3, 1))
+			said.append(debug_puzzle_place("C", 15, 2))
+		"coin_post":                 # 搁着灯的桩不动：铜钱只开空着的障碍
+			said.append(debug_puzzle_place("T", 14, 3))
+			said.append(debug_puzzle_place("C", 15, 2))
 		_:
-			return "不认识的小局面 %s（coin、coin_post、cane、net）" % scene
+			return "不认识的小局面 %s（coin、coin_post）" % scene
 	main.update_tiles_color()
-	return "OK 小局面 %s：清掉了 %d 件东西，主角在 (3,0)，步数 %d；%s" % [scene, cleared, main.moves_left, "；".join(said)]
+	return "OK 小局面 %s：清掉了 %d 件东西，主角在 (16,2)，步数 %d；%s" % [scene, cleared, main.moves_left, "；".join(said)]
 
 ## 记下现在的连击、步数、盾（给 debug_puzzle_check hat / shoe 比）
 func debug_puzzle_mark() -> String:

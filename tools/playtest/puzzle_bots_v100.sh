@@ -2,9 +2,9 @@
 # 真游戏里验"不动脑必输、动脑才过得去"（谜题关，第 3 关起）。离线的把关（tools/puzzle_solver.gd）用同一套规矩算过一遍，
 # 这儿是引擎里的真跳、真道具、真更鼓：每一关从头开始，让三台"不动脑"的机器人各打一遍，再让照解法走的机器人打一遍。
 #   贪心的三台（BoardSim.next_move）：0 最近灯就跳、1 最近的东西就拿、2 灯够不着了才找道具。按章要求前几台必须输：
-#   第一章（第 3、4 关）第一台，第二章（第 5 到 8 关）前两台，第三章前两台，第四章三台。简单档不要求（那一档本来就松），只报输赢
+#   第一章（第 3、4 关）第一台，第二章（第 5 到 8 关）前两台，第三章（第 9 到 12 关）前两台，第四章（第 13 到 18 关）三台。简单档不要求（那一档本来就松），只报输赢
 #   照解法走的（机器人 1）：每一关都要过。哪一跳引擎说跳不到，就是解法和引擎对不上（AUTOPLAY_BROKEN）
-# 用法: puzzle_bots_v100.sh <工程目录> [from=3] [to=8]
+# 用法: puzzle_bots_v100.sh <工程目录> [from=3] [to=18]
 # 环境变量同 launch_v100.sh（SW_AUTO_PACE 设机器人每走一步等几秒）。每打完一遍截一张图。
 # 退出码：照解法走的有哪一关没过、该输的机器人赢了、出现过"跳不到"、或者日志里有报错，就是 1
 PROJECT="$1"; FROM="${2:-3}"; TO="${3:-8}"
@@ -77,11 +77,15 @@ except Exception:
     r = {}
 res = str(r.get("result", ""))
 lv = int(sys.argv[1])
-out = "赢" if res.startswith("reached level limit") and res.endswith(" " + str(lv)) else "输"
+steps = r.get("levels", [])
+# 过了这一关：要么机器人因为到了关卡上限停下来（"reached level limit N"），要么这一关是最后一关、
+# 打完出来的是通关面板（"completed"，记录里最后一关就是它）
+won = (res.startswith("reached level limit") and res.endswith(" " + str(lv))) or (res == "completed" and bool(steps) and steps[-1].get("level") == lv)
+out = "赢" if won else "输"
 if res == "": out = "没结果"
+if won and res == "completed": res = "守到天明（通关）"
 print("PBOTS %d %s %s" % (lv, sys.argv[2], out))
 why = sys.argv[3] if sys.argv[3] else res
-steps = r.get("levels", [])
 if steps:
     m = steps[-1].get("missteps", [])
     why += "，踩空 %d 下" % (m[-1] if m else 0)
@@ -102,7 +106,7 @@ cp "$LOG" "$RUN/shots/${P}_run.log"
 echo "== 结论 =="
 fail=0
 for lv in $(seq "$FROM" "$TO"); do
-	if [ "$lv" -le 4 ]; then must=1; elif [ "$lv" -le 13 ]; then must=2; else must=3; fi
+	if [ "$lv" -le 4 ]; then must=1; elif [ "$lv" -le 12 ]; then must=2; else must=3; fi
 	said=""; bad=0
 	for b in 0 1 2; do
 		r=$(awk -v l="$lv" -v w="$b" '$1 == "PBOTS" && $2 == l && $3 == w {print $4}' "$RES")

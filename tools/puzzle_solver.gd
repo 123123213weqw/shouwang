@@ -9,7 +9,7 @@ extends SceneTree
 ## 难在哪里是画关卡的时候定的（tools/gen_campaign.py 的字符画），这个工具只管量。每章的要求见 CHAPTER。
 ## 量的是默认角色（守夜人）：连击为 0 时跳 1.1 格、每点连击加 0.2 格，和 tools/tier_rates.gd 一样。
 ##   godot --headless --path <工程目录> --script res://tools/puzzle_solver.gd -- [from=3] [to=18] [only=5,6]
-##       [tiers=easy,normal,hard,extreme] [depth=3] [cap=300000] [opencap=60000] [think=3.0] [ascii=0]
+##       [tiers=easy,normal,hard,extreme] [depth=3] [cap=1500000] [opencap=60000] [think=3.0] [ascii=0]
 ##   （tools/playtest/agent.sh a7 puzzles）
 ## 退出码：每一关在每一档都解得出、贴的解法走得通；钥匙必需（中等起）；对手按章输了；活路在这一章的范围里（中等）；
 ## 步数余量不小于这一章的目标、也不比目标多过 1 步（中等）。都满足是 0，否则是 1。哪一项没算完（搜到上限）也算没过
@@ -20,12 +20,16 @@ extends SceneTree
 ##
 ## 每一章的要求（量的都是中等档，活路量开头 depth 步）：活路的下限、上限；必须输到第几台对手
 ## （0 只要求第一台输，1 前两台，2 三台）；步数余量（关卡给的步数减去最省的走法要带的步数，不放手里的灯）
+## 三、四章是三四段的大关，「开头三步的活路」说明不了难易（头三步多半只有一条道），所以这两章不拿活路把关、只报数；
+## 改拿试玩者把关：fails_min 至少栽几回、time_min 至少玩多少秒（会省事的那种试玩者，中等档）。
+## PLAY_MIN 是整条巡夜的要求：把第 3 到 18 关全量量一遍的时侯，试玩者打完这些关的总时间不能少于它（秒）
 const CHAPTER := {
 	1: {"alive_min": 0.15, "alive_max": 1.01, "bots": 0, "slack": 1},
 	2: {"alive_min": 0.08, "alive_max": 0.80, "bots": 1, "slack": 2},
-	3: {"alive_min": 0.03, "alive_max": 0.25, "bots": 1, "slack": 1},
-	4: {"alive_min": 0.0, "alive_max": 0.08, "bots": 2, "slack": 0},
+	3: {"alive_min": 0.0, "alive_max": 1.01, "bots": 1, "slack": 1, "fails_min": 3, "time_min": 240},
+	4: {"alive_min": 0.0, "alive_max": 1.01, "bots": 2, "slack": 1, "fails_min": 3, "time_min": 300},
 }
+const PLAY_MIN := 3900.0        # 一个小时以上，留十分钟余量
 const THING_NAMES := {
 	BoardGen.Thing.LAMP: "灯", BoardGen.Thing.BIG: "大灯", BoardGen.Thing.LOTUS: "莲蓬", BoardGen.Thing.UMBRELLA: "纸伞",
 	BoardGen.Thing.SHOE: "草鞋", BoardGen.Thing.HAT: "斗笠", BoardGen.Thing.BOX: "食盒", BoardGen.Thing.WHEEL: "水车",
@@ -40,10 +44,15 @@ var _from := 3
 var _to := 999
 var _only: PackedStringArray = PackedStringArray()
 var _depth := 3
-var _cap := 300000
+var _cap := 1500000             # 大关查"拿掉一件还解不解得出"要搜上百万个局面（第 12、16 关），30 万不够
 var _open_cap := 60000
 var _think := 3.0
 var _ascii := false
+var _model := true                 # 量不量试玩者要多久（model=0 关掉，设计关卡的时候省时间）
+var _ex_trace := false             # 把试玩者每一回怎么走的、怎么栽的打出来（extrace=1；设计关卡的时侯看它在哪儿犯错）
+var _prune := true                # 搜解法的时侯剪掉死局面（prune=0 关掉）
+var _pruned := 0                  # 剪掉了多少（报出来看它管不管用）
+var _ex_tail := 6                  # 打印每回路线的最后几步（extail=40 就是整条）
 var _fail := 0
 var _warn := 0
 
@@ -53,6 +62,9 @@ var _states := 0
 var _cap_now := 0
 var _capped := false
 var _line: Array = []            # 搜出来的解法：依次落地的格子
+var _t_plain := 0.0              # 试玩者（老实人）把量过的关打一遍要多久：秒
+var _t_smart := 0.0              # 试玩者（会省事的）：秒
+var _t_levels := 0               # 量过试玩者的关数
 
 func _init() -> void:
 	_read_args()
@@ -62,10 +74,19 @@ func _init() -> void:
 		print("FAIL 读不到 resources/campaign/ 里的关卡")
 		quit(1)
 		return
-	print("谜题把关：第 %d 到 %d 关里画了灯和道具的，每一档量一遍；活路量开头 %d 步；带规矩的关按每步想 %.0f 秒走" % [
+	print("谜题把关：第 %d 到 %d 关里画了灯和道具的，每一档量一遍；一、二章量开头 %d 步的活路，三、四章量试玩者；带规矩的关按每步想 %.0f 秒走" % [
 		_from, mini(_to, _levels.size()), _depth, _think])
 	for r in _tiers:
 		_probe_tier(r)
+	if _model and _t_levels > 0:
+		# 分、秒都先截成整数再拆（以前分和秒各四舍五入，84 分 52 秒会印成"85 分 52 秒"）
+		print("\n试玩者把量过的 %d 关从头打到第一遍过关：会省事的 %d 分 %d 秒，老实的 %d 分 %d 秒（中等档；前两关是生成出来的，不在这儿算）" % [
+			_t_levels, int(_t_smart) / 60, int(_t_smart) % 60, int(_t_plain) / 60, int(_t_plain) % 60])
+		# 全量量第 3 到 18 关的时侯才查总时长（只量几关的时候总数没意义）
+		if _from <= 3 and _to >= _levels.size() and _only.is_empty() and _t_levels == _levels.size() - 2 and _t_smart < PLAY_MIN:
+			_fail += 1
+			print("FAIL 巡夜总时长：会省事的试玩者把第 3 到 18 关打一遍只要 %d 分 %d 秒，不到要求的 %d 分" % [
+				int(_t_smart) / 60, int(_t_smart) % 60, int(PLAY_MIN) / 60])
 	if _warn > 0: print("另有 %d 处只是提醒（不算没过），见上" % _warn)
 	print("RESULT failures=%d" % _fail)
 	quit(1 if _fail > 0 else 0)
@@ -92,6 +113,10 @@ func _read_args() -> void:
 			"opencap": _open_cap = maxi(int(kv[1]), 1000)
 			"think": _think = maxf(float(kv[1]), 0.0)
 			"ascii": _ascii = kv[1] == "1"
+			"prune": _prune = kv[1] != "0"
+			"model": _model = kv[1] != "0"
+			"extrace": _ex_trace = kv[1] == "1"
+			"extail": _ex_tail = maxi(int(kv[1]), 1)
 
 ## resources/rulesets/ 里要量的那几档（按文件名排，也就是由易到难）
 func _load_rulesets() -> Array:
@@ -169,6 +194,10 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 	_memo[key] = s.moves
 	var av: Array[Vector2i] = s.available()
 	if av.is_empty(): return false
+	# 死局面（走也走不到任何东西）往下不可能赢：剪掉。大关里空格多，不剪的话穷举要搜几百万个局面
+	if _prune and _dead(s):
+		_pruned += 1
+		return false
 	# 先试有东西的格子（近的先），再试空格（离还没收的东西近的先）；水车开了以后离水车近的先。这样解法出来得快，也不绕远
 	var rank: Dictionary = {}
 	for t in av:
@@ -253,6 +282,286 @@ func _line_text(line: Array) -> String:
 		parts.append('"%d,%d"' % [t.x, t.y])
 	return "[" + ", ".join(parts) + "]"
 
+
+# ---------------------------------------------------------------- 试玩者模型：第一次过关要多久
+## 求解器量的是"有没有解、钥匙必不必需"。能玩多久是另一回事：这儿让一个"不背解法、会记路"的试玩者从头打，量它
+## 第一回过关用了多久（虚拟时间，中等档）。它的每一步按人的先后次序挑：开了的水车、灯（近的先）、道具和补给格（近的先）、
+## 空格（朝还没收的东西走）。栽了（走进死路、眼前一样东西都摸不着、步数用完、规矩没守住）就从头再来：再来时走过的那一段
+## 不用想，新走的每一步都要想。两种记性，一慢一快，真真人在两者之间：
+##   老实的   把每条死路都走一遍才换方向
+##   会省事的 栽了就回到最近一个真岔路（有两样以上的东西可挑，或者只能挑方向踩空格）换下一样，那条岔路里别的走法不再试
+## 时间参数都往快里取：真真人多半更慢。真机上也照这套规矩实时打一遍（pad_adapter 的 debug_autoplay 3），核对这个数
+const EX_THINK := 4.0          # 新走的每一步想多久
+const EX_JUMP := 1.0           # 跳一下、落地
+const EX_KNOWN := 2.0          # 重来时走过的那段，每步
+const EX_RETRY := 8.0          # 栽一回：看见没过、点重来、关卡重新载入
+const EX_START := 8.0          # 一开头看棋盘
+const EX_LIMIT := 400000       # 试了这么多步还没过，当它放弃了
+
+## 试玩者在 s 这一步的候选，按人的先后次序排好。人只在显眼的东西里挑：
+##   开了的水车；够得着的灯里最近的那个，和跟它差不多近（差不到一格）的；够得着的道具、补给格里最近的那个，和跟它差不多近的；
+##   一样都没有，才踩空格，而且只挑一条最短的路（_walk_plan）。再远的灯先不去想：近的拿完它自然就是下一个
+const EX_SALIENT := 0.75      # 离最近的那个差不到这么多，算一样显眼
+
+## seen：这一路上从哪儿都够得着过、却没拿的道具。人不会为了它们踩着空格往回走；从没见过（没够着过）的可以走过去拿
+func _human_order(s: BoardSim, seen: Array = []) -> Array:
+	var out: Array = []
+	var av := s.available()
+	var here_items: Array = []
+	if s.portal_open() and av.has(s.portal): out.append(s.portal)
+	var lamps: Array = []
+	var items: Array = []
+	for t in av:
+		if t == s.portal: continue
+		elif s.lamp_at(t): lamps.append(t)
+		elif _substantive(s, t):
+			items.append(t)
+			if not s.spring_ready(t): here_items.append(t)
+	if lamps.is_empty() and items.is_empty():
+		out.append_array(_walk_plans(s, seen))        # 开了的水车已经在 out 里了，别把它弄丢
+		return out
+	lamps.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return BoardGen.dist(a, s.pos) < BoardGen.dist(b, s.pos))
+	items.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return BoardGen.dist(a, s.pos) < BoardGen.dist(b, s.pos))
+	if not lamps.is_empty():
+		var d0 := BoardGen.dist(lamps[0], s.pos)
+		for l in lamps:
+			if BoardGen.dist(l, s.pos) <= d0 + EX_SALIENT: out.append(l)
+	if not items.is_empty():
+		var d1 := BoardGen.dist(items[0], s.pos)
+		for it in items:
+			if BoardGen.dist(it, s.pos) <= d1 + EX_SALIENT: out.append(it)
+	# 近的先；一样近先拿灯；再一样，先拿离别的东西近的
+	var best_d := {}
+	for t in out:
+		var d := 1e9
+		for g in _targets_of(s):
+			if g != t and BoardGen.dist(t, g) < d: d = BoardGen.dist(t, g)
+		best_d[t] = d
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var ka := Vector3(BoardGen.dist(a, s.pos), 0.0 if s.lamp_at(a) else 1.0, best_d[a])
+		var kb := Vector3(BoardGen.dist(b, s.pos), 0.0 if s.lamp_at(b) else 1.0, best_d[b])
+		return ka < kb)
+	out.append(_SEEN_MARK)
+	out.append_array(here_items)
+	return out
+
+## 这一步值得专门跳过去（灯、道具、补给格、开了的水车）
+func _substantive(s: BoardSim, t: Vector2i) -> bool:
+	return s.lamp_at(t) or s.things.has(t) or s.spring_ready(t) or (t == s.portal and s.portal_open())
+
+## 这一步值得朝它走的东西：还亮着的灯、道具、没用过的补给格；水车开了就只有水车
+func _targets_of(s: BoardSim) -> Array[Vector2i]:
+	var targets: Array[Vector2i] = []
+	if s.portal_open():
+		targets.append(s.portal)
+		return targets
+	for c in s.things.keys():
+		targets.append(c)
+	for c in s.cells:
+		if s.spring_ready(c): targets.append(c)
+	if targets.is_empty(): targets.append(s.portal)
+	return targets
+
+## 踩着空格走的找路：只在格子图上走，不拷贝局面（求解器每搜一个局面都要用它判死活，拷贝太慢）。
+## 眼前够得着的空格各算第一步（这一跳用的是现在的连击），之后一步踩一个空格：连击清零以后只能跳到紧挨着的格子；
+## 穿着草鞋、或者手里有斗笠（头一下不清连击）的，按现在的连击能跳多远走；有风的档把顺风多跳的那一半也算上——宁可多算。
+## 每个目标要踩几个空格才摸到、第一步踩哪块。limit 是最多踩几个空格。别的灯、道具不路过（只朝目标走）。
+## 这是往宽松里算的（步数花不花得起、脆格碎没碎都不管）：说"走不到"就是真走不到，说"走得到"未必花得起步数
+var _ring_cache: Dictionary = {}     # 能跳多远（乘 100 取整）→ 这个范围内所有的偏移
+
+func _walk_static(s: BoardSim, targets: Array, limit: int) -> Dictionary:
+	var want := {}
+	for g in targets: want[g] = true
+	if want.is_empty(): return {}
+	var starts: Array = []
+	for t in s.available():
+		if not _substantive(s, t): starts.append(t)
+	# 刚离开的那一格游戏里总能跳回去
+	if s.back.x > -90 and s.cells.has(s.back) and s.cells[s.back] != BoardGen.BLOCKED and not s.broken.has(s.back) \
+			and s.back != s.pos and not s.things.has(s.back) and not s.spring_ready(s.back) and not starts.has(s.back):
+		starts.append(s.back)
+	if starts.is_empty(): return {}
+	starts.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return BoardGen.dist(a, s.pos) < BoardGen.dist(b, s.pos))
+	var step_reach: float = BoardGen.reach_of(0.0, s.shoe, 0.0, s.rp)
+	# 穿着草鞋、手里有斗笠，或者水车开了以后随便走的档：踩空格连击不掉，按现在的连击算
+	if s.keep_combo or s.shields > 0 or (s.portal_open() and s.portal_free):
+		step_reach = maxf(step_reach, BoardGen.reach_of(s.combo, s.shoe, 0.0, s.rp))
+	step_reach += maxf(s.wind_bonus, s.wind_penalty)
+	var rk := int(round(step_reach * 100.0))
+	if not _ring_cache.has(rk): _ring_cache[rk] = BoardSim._ring(step_reach)
+	var ring: Array = _ring_cache[rk]
+	var out := {}
+	var queue: Array = []
+	var seen := {}
+	for f in starts:
+		seen[f] = true
+		queue.append([f, f, 1])
+	var head := 0
+	while head < queue.size():
+		var it: Array = queue[head]
+		head += 1
+		var u: Vector2i = it[0]
+		var st: int = it[2]
+		for off in ring:
+			var v: Vector2i = u + off
+			if v == s.pos or not s.cells.has(v) or s.cells[v] == BoardGen.BLOCKED or s.broken.has(v): continue
+			if want.has(v):
+				out[v] = [it[1], st]
+				want.erase(v)
+				if want.is_empty(): return out
+				continue
+			if _substantive(s, v) or v == s.portal: continue
+			if st >= limit or seen.has(v): continue
+			seen[v] = true
+			queue.append([v, it[1], st + 1])
+	return out
+
+## 眼前一样东西都够不着：踩着空格走。通往不同目标的第一步各算一个选项（最多三步，路短的先，一样长离得近的先），
+## 走错了人才会换一条。哪都走不到返回空
+func _walk_plans(s: BoardSim, seen: Array = []) -> Array:
+	var targets: Array = []
+	for c in s.things.keys():
+		if s.lamp_at(c): targets.append(c)
+		elif not seen.has(c): targets.append(c)
+	for c in s.cells:
+		if s.spring_ready(c): targets.append(c)
+	if s.portal_open(): targets.append(s.portal)
+	var limit: int = s.moves + (1 if s.shields > 0 else 0) + 2      # 步数花得起的空格数（斗笠挡头一下；补给格能加步，放宽两格）
+	var m := _walk_static(s, targets, limit)
+	var best: Dictionary = {}           # 第一步 → [走几个空格, 离主角多远]
+	for g in m:
+		var f: Vector2i = m[g][0]
+		if not best.has(f) or int(m[g][1]) < int(best[f][0]):
+			best[f] = [int(m[g][1]), BoardGen.dist(f, s.pos)]
+	var out: Array = best.keys()
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		if best[a][0] != best[b][0]: return best[a][0] < best[b][0]
+		return best[a][1] < best[b][1])
+	return out.slice(0, 3)
+
+## 这个岔路还没试的走法里，有没有能加步数的（食盒、没用过的补给格）
+func _has_more_moves(n: Dictionary) -> bool:
+	for o in n.opts.slice(n.next, n.opts.size()):
+		if n.sim.things.get(o, -1) == BoardGen.Thing.BOX or n.sim.spring_ready(o): return true
+	return false
+
+## 这一回为什么栽（一行）
+func _ex_why(s: BoardSim) -> String:
+	if s.drum_lost: return "更鼓响了"
+	if s.shadow_lost: return "被影子追上了"
+	if s.moves <= 0: return "步数用完"
+	if s.available().is_empty(): return "没处可去"
+	return "眼前的东西都够不着（连击 %.0f，步数 %d）" % [s.combo, s.moves]
+
+## 死局面：眼前一样东西都够不着，踩着空格一路走也摸不到任何东西（灯、道具、补给格、开了的水车）。
+## 从这种局面往下不管怎么走都收不到东西，所以搜解法的时侯可以直接剪掉。
+## 这是往宽松里算的（见 _walk_static）：说走不到就是真走不到。更鼓和影子没算：它们只会让局面更糟，不会把死局面变活
+func _dead(s: BoardSim) -> bool:
+	var av := s.available()
+	for t in av:
+		if _substantive(s, t): return false
+	if s.portal_open() and av.has(s.portal): return false
+	return _walk_static(s, _targets_of(s), 999).is_empty()
+
+## 没处可去：走进死路、步数用完，或者眼前一样东西都够不着、踩着空格也走不到（人看得出没戏，不会把步数踩完才认）
+func _hopeless(s: BoardSim) -> bool:
+	return _human_order(s).is_empty()
+
+
+const _SEEN_MARK := "@seen"      # _human_order 的返回里，它后面跟着的是"这一步够得着、没拿的道具"（给候选排序用，不是格子）
+
+func _ex_node(s: BoardSim, seen: Array = []) -> Dictionary:
+	var raw := _human_order(s, seen)
+	var opts: Array = []
+	var now_seen: Array = seen.duplicate()
+	for o in raw:
+		if o is String: break
+		opts.append(o)
+	var k := -1
+	for i in raw.size():
+		if raw[i] is String: k = i
+	if k >= 0:
+		for o in raw.slice(k + 1, raw.size()):
+			if not now_seen.has(o): now_seen.append(o)
+	return {"sim": s, "opts": opts, "next": 0, "real": opts.size() >= 2, "seen": now_seen}
+
+## 让试玩者打一关。smart 为真它会省事。返回 found（过没过）、attempts（栽了几回才过）、time（秒）、hops（最后那一回的步数）、why
+func _explore(level: LevelResource, board: Dictionary, r: Ruleset, wind: Vector2i, budget: int, smart: bool) -> Dictionary:
+	var nodes: Array = [_ex_node(_sim(level, board, r, wind, budget, EX_THINK), [])]
+	var attempts := 0
+	var t := EX_START
+	var known := 0            # 这一会儿里从头走过来的步数（以前走过的，不用想）
+	var fresh := 0            # 这一会儿里新走的步数（每步都要想）
+	var path: Array = []      # 这一会儿走过的格子（排查用）
+	var descend := false      # 正在同一会儿里往下走
+	var guard := 0
+	while true:
+		guard += 1
+		if guard > EX_LIMIT:
+			return {"found": false, "attempts": attempts, "time": t, "hops": 0, "why": "试了 %d 步还没过，当它放弃了" % guard}
+		var top: Dictionary = nodes.back()
+		if top.next >= top.opts.size():
+			nodes.pop_back()
+			descend = false
+			if nodes.is_empty():
+				return {"found": false, "attempts": attempts, "time": t, "hops": 0, "why": "它看得出的走法都试过了还没过（解法里有它看不见的走法）"}
+			continue
+		if not descend:
+			known = nodes.size() - 1
+			fresh = 0
+		var cell: Vector2i = top.opts[top.next]
+		top.next += 1
+		fresh += 1
+		var c: BoardSim = top.sim.clone()
+		c.land(cell)
+		path.append(cell)
+		if _ex_trace:
+			var opts := ""
+			for o in top.opts.slice(top.next - 1, mini(top.next + 2, top.opts.size())):
+				opts += "(%d,%d)%s " % [o.x, o.y, "*" if o == cell else ""]
+			print("         (%d,%d)[连击 %.0f 步 %d] → (%d,%d)  候选 %s" % [top.sim.pos.x, top.sim.pos.y, top.sim.combo, top.sim.moves, cell.x, cell.y, opts])
+		if c.finished and c.won:
+			attempts += 1
+			t += known * EX_KNOWN + fresh * (EX_THINK + EX_JUMP)
+			if _ex_trace: print("      第 %d 回：过关，%d 步（走过 %d、新走 %d）" % [attempts, path.size(), known, fresh])
+			return {"found": true, "attempts": attempts, "time": t, "hops": known + fresh, "why": ""}
+		if c.finished or _hopeless(c):
+			attempts += 1
+			t += EX_RETRY + known * EX_KNOWN + fresh * (EX_THINK + EX_JUMP)
+			if _ex_trace:
+				var tail := ""
+				for v in path.slice(maxi(path.size() - _ex_tail, 0), path.size()):
+					tail += "(%d,%d) " % [v.x, v.y]
+				print("      第 %d 回：栽了，%d 步（走过 %d、新走 %d），%s；在 (%d,%d)；路线 %s" % [attempts, path.size(), known, fresh, _ex_why(c),
+					c.pos.x, c.pos.y, tail])
+			path.clear()
+			if smart:
+				# 回到最近一个还有得挑的真岔路：它上面那些、和挑完了的那些，都不再走。
+				# 栽在步数上（步数用完了）就不一样：人知道是步数不够，回头去找还没拿的食盒、没踩的补给格
+				var short := c.moves <= 0
+				if short:
+					# 先看这一路走来有没有还没拿的食盒、没踩的补给格：有就回到那儿；没有就当普通的岔路问题
+					var k := nodes.size() - 1
+					var found := false
+					while k >= 0:
+						var n: Dictionary = nodes[k]
+						if n.real and n.next < n.opts.size() and _has_more_moves(n):
+							found = true
+							break
+						k -= 1
+					if not found: short = false
+				while nodes.size() > 1:
+					var n: Dictionary = nodes.back()
+					if n.real and n.next < n.opts.size() and (not short or _has_more_moves(n)): break
+					nodes.pop_back()
+			descend = false
+			continue
+		nodes.append(_ex_node(c, top.seen))
+		descend = true
+	return {"found": false, "attempts": attempts, "time": t, "hops": 0, "why": "走不到这儿"}
+
 # ---------------------------------------------------------------- 量一档
 
 func _probe_tier(r: Ruleset) -> void:
@@ -283,30 +592,43 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	var normal := r.id == "normal"
 	var easy := r.id == "easy"
 	# 1. 解得出（不放手里的灯）
-	var res := _solve(_sim(level, board, r, wind, budget, 0.0), false, _cap)
-	if res.capped:
-		fail(tag + "：搜了 %d 个局面还没搜完，解没解出不知道" % res.states)
-		return
-	if not res.won:
-		fail(tag + "：解不出（搜遍了 %d 个局面）" % res.states)
-		return
-	var line: Array = res.line
-	print("   解得出（%d 步）" % line.size())
-	if normal:
-		if _ascii:
-			for l in BoardGen.drawn_ascii(board).split("\n"): print("      | " + l)
-		print("   解法（贴回 tools/gen_campaign.py）：solution %s" % _line_text(line))
-	# 带着规矩（更鼓、追影、夜巡）走一遍：每步想 think 秒要过得去
-	if rules_now:
-		var again := _sim(level, board, r, wind, budget, _think)
-		var out: Dictionary = again.replay(line)
-		if not out.won: fail(tag + "：解法每步想 %.0f 秒就走不通：%s" % [_think, _why(again)])
-		if twisted and not easy:
-			# 规矩关：想得慢一倍要过不去，规矩才真的在难为人（简单档的更鼓本来就宽 1.6 倍，不查）
-			var slow := _sim(level, board, r, wind, budget, _think * 2.0)
-			var out2: Dictionary = slow.replay(line)
-			if out2.won: fail(tag + "：解法每步想 %.0f 秒也过得去，更鼓/影子没在难为人，把规矩收紧一点" % (_think * 2.0))
-			else: print("   规矩：每步想 %.0f 秒过得去，想 %.0f 秒过不去（%s）" % [_think, _think * 2.0, _why(slow)])
+	var solved_by_paste := false
+	var tier_line: Array = []              # 这一档自己搜出来的解法（贴的那条在这一档走不通的时侯打出来对照）
+	if easy and not level.solution.is_empty():
+		# 简单档跳得远、步数多，局面最多，穷举最费时间：贴了解法就照着走一遍，走得通就是解得出（别的档走得通的它都走得通）
+		var s0 := _sim(level, board, r, wind, budget, 0.0)
+		var out0: Dictionary = s0.replay(level.solution)
+		if not out0.won:
+			fail(tag + "：贴的解法走不通：%s" % _why(s0))
+			return
+		solved_by_paste = true
+		print("   解得出（贴的解法 %d 步照着走了一遍；简单档不穷举）" % level.solution.size())
+	if not solved_by_paste:
+		var res := _solve(_sim(level, board, r, wind, budget, 0.0), false, _cap)
+		if res.capped:
+			fail(tag + "：搜了 %d 个局面还没搜完，解没解出不知道" % res.states)
+			return
+		if not res.won:
+			fail(tag + "：解不出（搜遍了 %d 个局面）" % res.states)
+			return
+		var line: Array = res.line
+		tier_line = line
+		print("   解得出（%d 步）" % line.size())
+		if normal:
+			if _ascii:
+				for l in BoardGen.drawn_ascii(board).split("\n"): print("      | " + l)
+			print("   解法（贴回 tools/gen_campaign.py）：solution %s" % _line_text(line))
+		# 带着规矩（更鼓、追影、夜巡）走一遍：每步想 think 秒要过得去
+		if rules_now:
+			var again := _sim(level, board, r, wind, budget, _think)
+			var out: Dictionary = again.replay(line)
+			if not out.won: fail(tag + "：解法每步想 %.0f 秒就走不通：%s" % [_think, _why(again)])
+			if twisted and not easy:
+				# 规矩关：想得慢一倍要过不去，规矩才真的在难为人（简单档的更鼓本来就宽 1.6 倍，不查）
+				var slow := _sim(level, board, r, wind, budget, _think * 2.0)
+				var out2: Dictionary = slow.replay(line)
+				if out2.won: fail(tag + "：解法每步想 %.0f 秒也过得去，更鼓/影子没在难为人，把规矩收紧一点" % (_think * 2.0))
+				else: print("   规矩：每步想 %.0f 秒过得去，想 %.0f 秒过不去（%s）" % [_think, _think * 2.0, _why(slow)])
 	# 2. 步数余量、5. 活路：只量中等；规矩关不量活路
 	var ch: Dictionary = CHAPTER.get(level.chapter, {"alive_min": 0.0, "alive_max": 1.0, "bots": 0, "slack": 0})
 	if normal:
@@ -322,19 +644,26 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 			elif slack > int(ch.slack) + 1: warn(tag + "：步数余 %d，比这一章要的 %d 多过 1 步，偏松" % [slack, int(ch.slack)])
 	# 3. 钥匙必需：拿掉一件就无解（简单档跳得远、步数多，拿掉也过得去的只提醒）
 	var optional: Array[String] = []
-	var unknown := false
-	for c in board.things:
-		var kind: int = board.things[c]
-		if BoardGen.LAMP_THINGS.has(kind): continue
-		var bare := _sim(level, board, r, wind, budget, 0.0)
-		bare.things.erase(c)
-		var a := _solve(bare, false, _cap)
-		if a.capped: unknown = true
-		elif a.won: optional.append("%s(%d,%d)" % [THING_NAMES[kind], c.x, c.y])
+	var unknown: Array[String] = []         # 拿掉哪几件的时侯搜到上限没算完
+	if not easy:                              # 简单档本来只提醒：它跳得远、局面最多，穷举最费时间，不查
+		for c in board.things:
+			var kind: int = board.things[c]
+			if BoardGen.LAMP_THINGS.has(kind): continue
+			var bare := _sim(level, board, r, wind, budget, 0.0)
+			bare.things.erase(c)
+			var a := _solve(bare, false, _cap)
+			if a.capped:
+				unknown.append("%s(%d,%d)" % [THING_NAMES[kind], c.x, c.y])
+				print("      拿掉 %s(%d,%d)：搜了 %d 个局面还没搜完" % [THING_NAMES[kind], c.x, c.y, a.states])
+			elif a.won:
+				optional.append("%s(%d,%d)" % [THING_NAMES[kind], c.x, c.y])
+				print("      不靠 %s(%d,%d) 的走法：%s" % [THING_NAMES[kind], c.x, c.y, _line_text(a.line)])
+	else:
+		print("   钥匙：简单档不查（跳得远、步数多，有的锁本来就该松）")
 	if unknown:
-		fail(tag + "：拿掉某件道具以后有没有解，搜到上限没算出来")
+		fail(tag + "：拿掉 %s 以后有没有解，搜到上限没算出来（关卡太大，减几样东西或者把 cap 调大）" % "、".join(unknown))
 	elif easy and not optional.is_empty():
-		warn(tag + "：简单档（多跳 0.7 格、手里四盏灯、步数多 2）拿掉这些也过得去：%s" % "、".join(optional))
+		warn(tag + "：简单档（多跳 0.7 格、手里四盏灯、步数多 2）拿掉这些也过得去：%s" % "、".join(optional))      # 搜到上限的时侯才会有这一句
 	elif not optional.is_empty():
 		fail(tag + "：这些道具不是必需的，不放手里的灯、拿掉它也过得去：%s" % "、".join(optional))
 	else:
@@ -352,7 +681,7 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	if not easy:
 		for b in int(ch.bots) + 1:
 			if won.has(BOT_NAMES[b]): fail(tag + "：第 %d 台对手（%s）赢了，这一章要求它输" % [b + 1, BOT_NAMES[b]])
-	if normal and not twisted:
+	if normal and not twisted and int(ch.get("fails_min", 0)) == 0:
 		var a := _alive(level, board, r, wind, budget)
 		var frac := float(a.alive) / maxf(float(a.total), 1.0)
 		print("   活路：开头 %d 步 %d 种走法，还能赢的 %d 种（%.0f%%）%s" % [_depth, a.total, a.alive, frac * 100.0,
@@ -364,12 +693,33 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	if level.solution.is_empty():
 		fail(tag + "：关卡里还没贴解法（把上面那行 solution 贴回 tools/gen_campaign.py，重新生成）")
 		return
+	# 7. 试玩者：不背解法从头打，第一回过关要多久（只量中等）
+	if normal and _model:
+		var smart: Dictionary = _explore(level, board, r, wind, budget, true)
+		var plain: Dictionary = _explore(level, board, r, wind, budget, false)
+		var why: String = ""
+		if not smart.found or not plain.found:
+			why = "；" + (smart.why if not smart.found else plain.why)
+			fail(tag + "：试玩者打不过：%s" % why)
+		else:
+			_t_smart += float(smart.time)
+			_t_plain += float(plain.time)
+			_t_levels += 1
+			# 大关的门槛：至少栽几回、至少玩多久
+			var fails := int(smart.attempts) - 1
+			if int(ch.get("fails_min", 0)) > 0:
+				if fails < int(ch.fails_min): fail(tag + "：试玩者只栽 %d 回，这一章要求至少 %d 回（坑不够）" % [fails, int(ch.fails_min)])
+				if float(smart.time) < float(ch.time_min): fail(tag + "：试玩者 %.0f 秒就过了，这一章要求至少 %.0f 秒（%d 分）" % [float(smart.time), float(ch.time_min), int(ch.time_min) / 60])
+		print("   试玩者：会省事的栽 %d 回、%d 分 %.0d 秒；老实的栽 %d 回、%d 分 %.0d 秒%s" % [int(smart.attempts) - 1, int(smart.time) / 60,
+			int(smart.time) % 60, int(plain.attempts) - 1, int(plain.time) / 60, int(plain.time) % 60, why])
 	var s := _sim(level, board, r, wind, budget, _think)
 	var out: Dictionary = s.replay(level.solution)
 	if out.won:
 		print("   贴的解法：%d 步，走得通%s" % [level.solution.size(), "（带着规矩、每步想 %.0f 秒）" % _think if rules_now else ""])
 	else:
 		fail(tag + "：关卡里贴的解法走不通：%s" % _why(s))
+		# 别的档搜出来的解法会靠这一档没有的宽限（比如水车开了以后踩空不花步数）：把它打出来，好挑一条四档都走得通的贴回去
+		if not tier_line.is_empty(): print("      这一档自己搜出来的一条走法：solution %s" % _line_text(tier_line))
 
 ## 这一局为什么没过（一行）
 func _why(s: BoardSim) -> String:

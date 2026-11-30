@@ -1,20 +1,17 @@
-[gd_resource type="Resource" script_class="LevelResource" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="LevelResource" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/level_resource.gd" id="1_lr"]
-[ext_resource type="Script" path="res://scripts/twists/level_twist.gd" id="2_tw"]
-[ext_resource type="Script" path="res://scripts/twists/twist_shadow.gd" id="3_t"]
-
-[sub_resource type="Resource" id="Twist0"]
-script = ExtResource("3_t")
-pace = 4.0
-delay = 12.0
 
 [resource]
 script = ExtResource("1_lr")
-level_name = "回澜"
+level_name = "捞月"
 chapter = 4
-map = Array[String]([".........", ".       .", "S       P", ".       .", "........."])
+map = Array[String](["TT", "       o", "                             A      T", " SoooobbU    o....ooo             T.N", "                   L  o..ooooo", "                             oooooo o", "                                     P"])
 base_color = Color(0.24, 0.32, 0.6, 1)
-fish_before_end_portal = 10
+fish_before_end_portal = 0
 starting_credits = 6
-twists = Array[ExtResource("2_tw")]([SubResource("Twist0")])
+puzzle = true
+max_moves_left = 7
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3), Vector2i(7, 1), Vector2i(8, 3), Vector2i(13, 3), Vector2i(15, 3), Vector2i(16, 3), Vector2i(17, 3), Vector2i(18, 3), Vector2i(19, 3), Vector2i(19, 4), Vector2i(20, 3), Vector2i(22, 4), Vector2i(24, 4), Vector2i(25, 4), Vector2i(26, 4), Vector2i(27, 4), Vector2i(28, 4), Vector2i(29, 4), Vector2i(29, 2), Vector2i(29, 4), Vector2i(29, 5), Vector2i(30, 5), Vector2i(31, 5), Vector2i(32, 5), Vector2i(33, 5), Vector2i(34, 5), Vector2i(36, 5), Vector2i(36, 3), Vector2i(36, 5), Vector2i(37, 6)])
+wind = Vector2i(1, 0)

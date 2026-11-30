@@ -1,10 +1,9 @@
 # 右上角那一行规矩（更鼓、旗子、蜡烛）没压着别的：连击的那一行、分数、关卡名、提示条、棋盘的格子。
 # 每一档各跑一遍（环境变量 SW_RULESET 临时指定难度，不写存档）：
 #   for t in easy normal hard extreme; do SW_RULESET=$t tools/playtest/agent.sh a7 drive tools/playtest/steps_hud.txt hud_$t; done
-# 连击那一行要真的收了鱼才露出来，所以先让主角照着路线吃几条鱼再查（镜头也跟着主角挪了位置）。
-# 第 18 关带更鼓（露面的几样最多的时侯它排在最左边，离大棋盘的远角最近），第 10 关是巡夜里最大的棋盘，第 13 关最宽，
-# 第 16 关是方的螺旋，第 14 关也带更鼓、又宽又扁。这里查的是镜头现在的位置；镜头挪到两头离棋盘还有多远，
-# 另用 tools/playtest/steps_hud_clear.txt 量
+# 连击那一行要真的收了鱼才露出来，所以先让主角照着贴的解法吃几条灯再查（镜头也跟着主角挪了位置）。
+# 带更鼓的是第 8 关、带追影（旗子）的是第 12 关；棋盘最宽最长的是第 18 关（收尾的一关）、第 14 关、第 15 关，
+# 第 16 关是上下两排的长条。这里查的是镜头现在的位置；镜头挪到两头离棋盘还有多远，另用 tools/playtest/steps_hud_clear.txt 量
 call pad_adapter.gd debug_unlock_all
 click_btn PlayButton
 sleep 5
@@ -15,37 +14,44 @@ call pad_adapter.gd debug_goto_level 18
 sleep 6
 call pad_adapter.gd debug_hud_check
 snap 01_l18_start
-call pad_adapter.gd debug_twist 4 7
-sleep 10
-call pad_adapter.gd debug_hud_check
-call rule_hud.gd debug_state
-snap 02_l18
-
-call pad_adapter.gd debug_goto_level 10
-sleep 10
-call pad_adapter.gd debug_twist 4 7
-sleep 10
-call pad_adapter.gd debug_hud_check
-snap 03_l10
-
-call pad_adapter.gd debug_goto_level 13
-sleep 10
-call pad_adapter.gd debug_twist 4 6
-sleep 10
-call pad_adapter.gd debug_hud_check
-snap 04_l13
-
-call pad_adapter.gd debug_goto_level 16
-sleep 10
-call pad_adapter.gd debug_twist 4 8
-sleep 10
-call pad_adapter.gd debug_hud_check
-snap 05_l16
-
-call pad_adapter.gd debug_goto_level 14
-sleep 10
 call pad_adapter.gd debug_twist 4 12
 sleep 14
 call pad_adapter.gd debug_hud_check
 call rule_hud.gd debug_state
-snap 06_l14
+snap 02_l18
+
+call pad_adapter.gd debug_goto_level 8
+sleep 10
+call pad_adapter.gd debug_twist 4 6
+sleep 10
+call pad_adapter.gd debug_hud_check
+snap 03_l8
+
+call pad_adapter.gd debug_goto_level 12
+sleep 10
+call pad_adapter.gd debug_twist 4 12
+sleep 12
+call pad_adapter.gd debug_hud_check
+snap 04_l12
+
+call pad_adapter.gd debug_goto_level 14
+sleep 10
+call pad_adapter.gd debug_twist 4 22
+sleep 16
+call pad_adapter.gd debug_hud_check
+snap 05_l14
+
+call pad_adapter.gd debug_goto_level 15
+sleep 10
+call pad_adapter.gd debug_twist 4 24
+sleep 18
+call pad_adapter.gd debug_hud_check
+snap 06_l15
+
+call pad_adapter.gd debug_goto_level 16
+sleep 10
+call pad_adapter.gd debug_twist 4 16
+sleep 12
+call pad_adapter.gd debug_hud_check
+call rule_hud.gd debug_state
+snap 07_l16

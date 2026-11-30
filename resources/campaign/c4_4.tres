@@ -4,9 +4,14 @@
 
 [resource]
 script = ExtResource("1_lr")
-level_name = "盘香"
+level_name = "旱埠"
 chapter = 4
-map = Array[String](["S........", ".xxxxxxx.", ".....c.x.", ".xxxxx.x.", ".xccPx.x.", ".xxxxx.x.", ".x.cc..x.", ".xxxxxxx.", "........."])
+map = Array[String](["", "                    o", "       E", " Soooooo... oobbbbobbU    oobbbbo P", "              o             o"])
 base_color = Color(0.24, 0.32, 0.6, 1)
-fish_before_end_portal = 10
+fish_before_end_portal = 0
 starting_credits = 6
+puzzle = true
+max_moves_left = 3
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3), Vector2i(7, 2), Vector2i(9, 3), Vector2i(10, 3), Vector2i(12, 3), Vector2i(13, 3), Vector2i(14, 3), Vector2i(15, 3), Vector2i(14, 4), Vector2i(16, 3), Vector2i(17, 3), Vector2i(18, 3), Vector2i(19, 3), Vector2i(20, 3), Vector2i(20, 1), Vector2i(21, 3), Vector2i(26, 3), Vector2i(27, 3), Vector2i(28, 3), Vector2i(29, 3), Vector2i(28, 4), Vector2i(30, 3), Vector2i(31, 3), Vector2i(32, 3), Vector2i(34, 3)])
+wind = Vector2i(1, 0)
