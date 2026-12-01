@@ -184,6 +184,7 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
         if verbose:
             print("      灯挪到了 %s" % " ".join("%d,%d" % c for c in sorted(lamps, key=lambda c: (c[1], c[0]))))
 
+    by_pole = False
     for i, s in enumerate(route):
         if s.startswith("skill"):
             ready = charges >= skill_cost
@@ -238,14 +239,17 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
                 picks -= 1
                 if picks <= 0: spend()
                 continue
-            # 船家少年：落地以前连击减半，然后和普通一跳一样落地
+            # 船家少年：落地以前连击减半，然后和普通一跳一样落地（下面按普通一跳走一遍）
             combo = float(math.floor(combo / 2.0))
             spend()
+            s = "%d,%d" % (x, y)
+            by_pole = True                         # 这一跳是撑过去的，多远都行
         x, y = (int(v) for v in s.split(","))
         t = (x, y)
         d = math.hypot(dx := x - pos[0], dy := y - pos[1])
         rw = wreach(reach() + dash, dx, dy, w)
-        legal = d <= rw - MARGIN
+        legal = True if by_pole else d <= rw - MARGIN
+        by_pole = False
         ch = cells.get(t)
         if verbose:
             print("%2d 步 %-8s %s 离 %5.2f 能跳 %5.2f 连击 %4.1f 充能 %d/%d 步 %2d 盾 %d%s" % (i + 1, s, ch, d, rw, combo, charges, skill_cost, moves, shields,

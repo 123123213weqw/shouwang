@@ -40,10 +40,13 @@ if sys.argv[1] == "--all":
         mine = ast.literal_eval(textwrap.dedent(out.stdout).strip().rstrip(","))
         while isinstance(mine, tuple) and len(mine) == 1: mine = mine[0]
         if name not in gen:
-            print("%s：gen_campaign.py 里没有这一条" % name); bad += 1; continue
+            # 还没 cycle 过的（builds/ 里没有它的解法）不算错：cycle.sh 一开头的 setlevel.py 会把它写进去
+            if os.path.exists(os.path.join("builds/character_levels", name + ".sol")):
+                print("%s：cycle 过了，gen_campaign.py 里却没有这一条" % name); bad += 1
+            continue
         if same(mine) != same(ast.literal_eval(gen[name])):
             print("%s：和 gen_campaign.py 里的那一条不一样（图、步数、风向或者 extra）" % name); bad += 1
-    print("这个目录里 %d 张，%d 张和生成器对不上" % (len(files), bad) if bad else "这个目录里 %d 张都和生成器对得上" % len(files))
+    print("这个目录里 %d 张，%d 张和生成器对不上" % (len(files), bad) if bad else "这个目录里 %d 张，写进生成器的都和脚本对得上" % len(files))
     sys.exit(1 if bad else 0)
 
 for path in sys.argv[1:]:

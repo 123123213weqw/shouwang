@@ -188,6 +188,8 @@ func _sim(level: LevelResource, board: Dictionary, r: Ruleset, wind: Vector2i, m
 		sim.no_return = true
 		for c in sim.things:
 			sim.home_things[c] = true
+	if not plain and sim.skill == BoardSim.SKILL_POLE:
+		sim.pole_far = true     # 穷举时一篙只算跳不到的灯、道具：不然每一格都是一种走法，图搜不完（真规矩见 _pole_targets）
 	if r.wind and wind != Vector2i.ZERO:
 		sim.wind = wind
 		sim.wind_bonus = r.wind_bonus
@@ -375,8 +377,15 @@ func _lab_key(s: BoardSim) -> String:
 var _lab_taken: Dictionary = {}     # 量时机时不往这些格子上落：关卡上原本摆着东西的格子（收走以后人不会再回去）
 var _lab_win: Dictionary = {}       # 局面的指纹 → 1 赢 / 0 没赢
 var _lab_pairs: Dictionary = {}     # 赢的局面的指纹 → {第几次放 × 1000 + 放时收了几盏： true}
-func _label(s: BoardSim) -> bool:
-	if s.finished: return s.won
+func _label(s: BoardSim, path: Array = []) -> bool:
+	if s.finished:
+		# 排查用（trace）：量时机的那张图里，赢到头的那条线要是放过技能，把它打出来
+		if s.won and _trace and path.size() > 0:
+			for p in path:
+				if p is String:
+					print("      时机线：%s" % " ".join(PackedStringArray(path)))
+					break
+		return s.won
 	_states += 1
 	if _states > _cap_now:
 		_capped = true
@@ -386,9 +395,9 @@ func _label(s: BoardSim) -> bool:
 	_lab_win[key] = 0
 	var acc := {"win": false}         # 匿名函数按值捕获局部变量：要带回结果，得放在字典里（字典是引用）
 	var pairs := {}
-	var take := func(c: BoardSim, mine: int) -> void:
+	var take := func(c: BoardSim, mine: int, npath: Array = []) -> void:
 		# c 是走了一步（跳了一格、或者放了技能）以后的局面。它往下能赢，我就能赢；它往下用过的时机，加上这一步用的，我都记下
-		if not _label(c): return
+		if not _label(c, npath): return
 		acc.win = true
 		if mine >= 0: pairs[mine] = true
 		var ck := _lab_key(c)
@@ -401,18 +410,18 @@ func _label(s: BoardSim) -> bool:
 			if _lab_taken.has(t) and not s.things.has(t): continue
 			var c := s.clone()
 			c.land(t)
-			take.call(c, -1)
+			take.call(c, -1, path + ["(%d,%d)" % [t.x, t.y]] if _trace else [])
 	if s.skill_ready():
 		var mine: int = s.skill_uses * 1000 + s.got
 		if s.skill_picks_tile():
 			for t in s.skill_targets():
 				var c := s.clone()
 				c.use_skill(t)
-				take.call(c, mine)
+				take.call(c, mine, path + ["技能→(%d,%d)@%d" % [t.x, t.y, s.got]] if _trace else [])
 		else:
 			var c := s.clone()
 			c.use_skill()
-			take.call(c, mine)
+			take.call(c, mine, path + ["技能@%d" % s.got] if _trace else [])
 	var win: bool = acc.win
 	_lab_win[key] = 1 if win else 0
 	if win: _lab_pairs[key] = pairs
@@ -448,7 +457,13 @@ func _walk(s: BoardSim, left: int, acc: Dictionary, path: Array = []) -> void:
 	# 角色关：鼓充满了放一下也是一种走法（人手痒）。放错了地方这一回鼓就没了，后面靠它的锁就开不了
 	if _walk_skills and s.skill_ready() and not s.finished:
 		if s.skill_picks_tile():
-			for t in s.skill_targets():
+			var ts: Array = s.skill_targets()
+			if s.skill == BoardSim.SKILL_POLE:
+				# 一篙：跳不到的灯有十几盏，人开头只会想撑最近的那几盏。只算一两盏的话，开头 6 步里在灯之间来回蹦的都算活得下来，
+				# 手痒撑错的占不到两成；六盏正好
+				ts = _pole_targets(s)
+				ts = ts.slice(0, EX_POLE_TRIES)
+			for t in ts:
 				var c := s.clone()
 				c.use_skill(t)
 				_walk(c, left - 1, acc, path + ["技能(%d,%d)" % [t.x, t.y]])
@@ -487,6 +502,7 @@ const EX_LIMIT := 400000       # 试了这么多步还没过，当它放弃了
 ##   开了的水车；够得着的灯里最近的那个，和跟它差不多近（差不到一格）的；够得着的道具、补给格里最近的那个，和跟它差不多近的；
 ##   一样都没有，才踩空格，而且只挑一条最短的路（_walk_plan）。再远的灯先不去想：近的拿完它自然就是下一个
 const EX_SALIENT := 0.75      # 离最近的那个差不到这么多，算一样显眼
+const EX_POLE_TRIES := 6      # 船家少年：量活路的时侯一篙只算最近的几盏灯（对岸的灯有十几盏，人开头只会想撑最近的那几盏）
 
 ## seen：这一路上从哪儿都够得着过、却没拿的道具。人不会为了它们踩着空格往回走；从没见过（没够着过）的可以走过去拿
 func _human_order(s: BoardSim, seen: Array = []) -> Array:
@@ -504,6 +520,7 @@ func _human_order(s: BoardSim, seen: Array = []) -> Array:
 			if not s.spring_ready(t): here_items.append(t)
 	if lamps.is_empty() and items.is_empty():
 		out.append_array(_skill_plans(s, seen))        # 技能充满了：先想技能（充能的图标亮着），再想踩空格
+		if s.skill == BoardSim.SKILL_POLE: out.append(_WALK_MARK)     # 船家少年：往后是踩空格的方向（一篙会把灯落在身后，踩空格的方向就有回头和往前两种）
 		out.append_array(_walk_plans(s, seen))        # 开了的水车已经在 out 里了，别把它弄丢
 		return out
 	lamps.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
@@ -549,8 +566,12 @@ func _skill_plans(s: BoardSim, seen: Array = []) -> Array:
 	var targets := s.skill_targets()
 	if targets.is_empty(): return out
 	var chosen: Array = []
-	for f in _walk_plans(s, seen):
-		if targets.has(f) and not chosen.has(f): chosen.append(f)
+	if s.skill == BoardSim.SKILL_POLE:
+		# 一篙：跳不到的灯里离自己最近的先试（对岸最近的那盏看着最顺眼），栽了再换远的。
+		chosen = _pole_targets(s).slice(0, EX_POLE_OPTIONS)
+	else:
+		for f in _walk_plans(s, seen):
+			if targets.has(f) and not chosen.has(f): chosen.append(f)
 	if chosen.is_empty():
 		chosen = targets.duplicate()
 		var goals := _targets_of(s)
@@ -562,6 +583,18 @@ func _skill_plans(s: BoardSim, seen: Array = []) -> Array:
 				db = minf(db, BoardGen.dist(b, g))
 			return da < db)
 	for t in chosen: out.append({"skill": t})
+	return out
+
+## 一篙人会撑去的格子：普通一跳跳不到的灯、道具，和开了的水车，离自己近的在前。
+## 跳得到的格子普通一跳就到，撑过去白丢一半连击；空格落上去算踩空（扣一步、连击清零），这一套关里没有要这么走的。
+## 真规矩里哪一格都能撑（真游戏照旧）；穷举用的模拟器开着 BoardSim.pole_far，同一个限制
+func _pole_targets(s: BoardSim) -> Array:
+	var hop: Array = s.available()
+	var out: Array = []
+	for c in s.skill_targets():
+		if hop.has(c) or not (s.things.has(c) or c == s.portal): continue
+		out.append(c)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return BoardGen.dist(a, s.pos) < BoardGen.dist(b, s.pos))
 	return out
 
 ## 试玩者的两个选项是不是同一个（跳格子的选项是 Vector2i，放技能的是 {"skill": 格子}，两种类型不能直接比）
@@ -598,15 +631,15 @@ func _targets_of(s: BoardSim) -> Array[Vector2i]:
 ## 这是往宽松里算的（步数花不花得起、脆格碎没碎都不管）：说"走不到"就是真走不到，说"走得到"未必花得起步数
 var _ring_cache: Dictionary = {}     # 能跳多远（乘 100 取整）→ 这个范围内所有的偏移
 
-func _walk_static(s: BoardSim, targets: Array, limit: int) -> Dictionary:
+func _walk_static(s: BoardSim, targets: Array, limit: int, use_back := true) -> Dictionary:
 	var want := {}
 	for g in targets: want[g] = true
 	if want.is_empty(): return {}
 	var starts: Array = []
 	for t in s.available():
-		if not _substantive(s, t): starts.append(t)
+		if not _substantive(s, t) and (use_back or BoardGen.dist(t, s.pos) <= 1.5): starts.append(t)     # use_back 为假时离得远的那格（刚撑过篙的起脚格）不算一步
 	# 刚离开的那一格游戏里总能跳回去
-	if s.back.x > -90 and s.cells.has(s.back) and s.cells[s.back] != BoardGen.BLOCKED and not s.broken.has(s.back) \
+	if use_back and s.back.x > -90 and s.cells.has(s.back) and s.cells[s.back] != BoardGen.BLOCKED and not s.broken.has(s.back) \
 			and s.back != s.pos and not s.things.has(s.back) and not s.spring_ready(s.back) and not starts.has(s.back):
 		starts.append(s.back)
 	if starts.is_empty(): return {}
@@ -656,7 +689,8 @@ func _walk_plans(s: BoardSim, seen: Array = []) -> Array:
 		if s.spring_ready(c): targets.append(c)
 	if s.portal_open(): targets.append(s.portal)
 	var limit: int = s.moves + (1 if s.shields > 0 else 0) + 2      # 步数花得起的空格数（斗笠挡头一下；补给格能加步，放宽两格）
-	var m := _walk_static(s, targets, limit)
+	# 船家少年：刚撑过篙，起脚那格离得老远，人不会把它当成"踩一步空格就回去"。算进去的话试玩者会撑过去、跳回来、再撑过去，来回个没完
+	var m := _walk_static(s, targets, limit, s.skill != BoardSim.SKILL_POLE)
 	var best: Dictionary = {}           # 第一步 → [走几个空格, 离主角多远]
 	for g in m:
 		var f: Vector2i = m[g][0]
@@ -698,17 +732,35 @@ func _dead(s: BoardSim) -> bool:
 
 ## 没处可去：走进死路、步数用完，或者眼前一样东西都够不着、踩着空格也走不到（人看得出没戏，不会把步数踩完才认）
 func _hopeless(s: BoardSim) -> bool:
-	return _human_order(s).is_empty()
+	for o in _human_order(s):
+		if not (o is String): return false          # 记号（@walk、@seen）不算选项
+	return true
 
 
 const _SEEN_MARK := "@seen"      # _human_order 的返回里，它后面跟着的是"这一步够得着、没拿的道具"（给候选排序用，不是格子）
+const _WALK_MARK := "@walk"      # 同上，它后面跟着的是"踩空格的方向"（船家少年才有）
+const EX_WALK_TRIES := 2         # 船家少年：一个地方踩空格的方向最多想这两个。人过灯荒是一路走过去的，不会在空格之间来回蹦着试
+const EX_POLE_OPTIONS := 2       # 船家少年：一个地方一篙的落点最多想最近这两个（对岸最近的那盏看着最顺眼）。跳不到的灯有十几盏，全试的话
+                                # 每到一处都从头试一遍回不去的落点，几万回。画关的时候把该撑的那一盏放在最近的两盏里
 
 func _ex_node(s: BoardSim, seen: Array = []) -> Dictionary:
 	var raw := _human_order(s, seen)
 	var opts: Array = []
 	var now_seen: Array = seen.duplicate()
+	var walking := false
+	var walks := 0
+	var solid := 0              # 不是踩空格的选项：灯、道具、技能
 	for o in raw:
-		if o is String: break
+		if o is String:
+			if o == _WALK_MARK:
+				walking = true
+				continue
+			break
+		if walking:
+			walks += 1
+			if walks > EX_WALK_TRIES: continue
+		else:
+			solid += 1
 		opts.append(o)
 	var k := -1
 	for i in raw.size():
@@ -716,7 +768,11 @@ func _ex_node(s: BoardSim, seen: Array = []) -> Dictionary:
 	if k >= 0:
 		for o in raw.slice(k + 1, raw.size()):
 			if not now_seen.has(o): now_seen.append(o)
-	return {"sim": s, "opts": opts, "next": 0, "real": opts.size() >= 2, "seen": now_seen}
+	# 真岔路：有两样以上的东西可挑，或者只能挑方向踩空格。
+	# 船家少年例外：一篙会把灯落在身后，灯荒上"回头收"和"往前走"两种方向各有各的一串走法，一格格都当岔路，来回蹦的走法有几万种。
+	# 只有踩空格的方向就不算岔路——栽了回到上一个真岔路（那儿还有别的落点可挑）
+	var real := opts.size() >= 2 and (solid >= 1 or s.skill != BoardSim.SKILL_POLE)
+	return {"sim": s, "opts": opts, "next": 0, "real": real, "seen": now_seen}
 
 ## 让试玩者打一关。smart 为真它会省事。返回 found（过没过）、attempts（栽了几回才过）、time（秒）、hops（最后那一回的步数）、why
 func _explore(level: LevelResource, board: Dictionary, r: Ruleset, wind: Vector2i, budget: int, smart: bool) -> Dictionary:
@@ -790,6 +846,11 @@ func _explore(level: LevelResource, board: Dictionary, r: Ruleset, wind: Vector2
 					var n: Dictionary = nodes.back()
 					if n.real and n.next < n.opts.size() and (not short or _has_more_moves(n)): break
 					nodes.pop_back()
+				if _ex_trace and not nodes.is_empty():
+					var n: Dictionary = nodes.back()
+					var left := ""
+					for o in n.opts.slice(n.next, n.opts.size()): left += _opt_name(o) + " "
+					print("         ↩ 回到 (%d,%d)[连击 %.0f 步 %d]，还剩 %s" % [n.sim.pos.x, n.sim.pos.y, n.sim.combo, n.sim.moves, left])
 			descend = false
 			continue
 		nodes.append(_ex_node(c, top.seen))

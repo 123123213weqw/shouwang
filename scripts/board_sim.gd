@@ -58,6 +58,7 @@ var skill_limit := -1                 # 这一关最多放几次；-1 不限
 var strict_targets := false            # 求解器量"钥匙必不必需"时开着：小鼓手的莲蓬只认放下去马上跳得到的格子（见 skill_targets）
 var no_return := false                 # 求解器穷举时开着：不往"原来有东西、已经收走了"的格子上落（真人的走法里没有回头踩收过灯的格子）
 var home_things: Dictionary = {}       # 开局时哪些格子上有东西（no_return、strict_targets 用）
+var pole_far := false                 # 求解器给船家少年开着：一篙只认"普通一跳跳不到、上面还有东西"的格子（见 skill_targets）；真游戏里哪都能撑
 
 const SKILL_NONE := 0
 const SKILL_LIGHT := 1                # 守夜人：点灯——够得着的空格上多两盏灯（玩家挑格子）
@@ -461,10 +462,16 @@ func skill_picks_tile() -> bool:
 func skill_targets() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not skill_ready() or not skill_picks_tile(): return out
+	var hop: Array = []               # 一篙（pole_far）：普通一跳就跳得到的格子
+	if pole_far and skill == SKILL_POLE: hop = available()
 	for c in cells:
 		if c == pos or not landable(c): continue
 		if c == portal and not portal_open(): continue
 		if skill == SKILL_POLE:
+			# 一篙到底：真游戏里想撑哪一格撑哪一格。求解器开着 pole_far 时只算"普通一跳跳不到、上面还有东西（灯、道具、补给格）"的格子，
+			# 和开了的水车：跳得到的格子普通一跳就到，撑过去白丢一半连击；空格落上去算踩空（扣一步、连击清零）。
+			# 不这么限制，一篙每一格都是一种走法，整张图搜不完
+			if pole_far and (hop.has(c) or not (things.has(c) or spring_ready(c) or c == portal)): continue
 			out.append(c)
 		elif not things.has(c) and c != portal and BoardGen.dist(c, pos) <= reach() - BoardGen.REACH_MARGIN:
 			# 小鼓手的莲蓬放下去连击清零，只跳得到紧挨着的那几格。放在两格外的空格上，往后一般也够不着，只会让搜索的局面
@@ -485,6 +492,7 @@ func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
 		match skill:
 			SKILL_POLE:
 				combo = floor(combo / 2.0)                    # 连击减半：起跳前就减（和真游戏一个顺序——落到灯上时先减半再加一）
+				skill_charges = 0                             # 充能也是起跳前就清：真游戏里确认那一下充能就没了，落到灯上收到的那盏照常充一格
 				land(to)                                      # 和普通一跳一样落地（收东西、踩空照算），只是距离不限
 			SKILL_LIGHT: things[to] = BoardGen.Thing.LAMP
 			SKILL_LOTUS:
@@ -511,7 +519,7 @@ func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
 		if not finished and available().is_empty() and not _skill_way_out():
 			finished = true
 			won = false
-	skill_charges = 0
+	if skill != SKILL_POLE: skill_charges = 0            # 一篙的充能在落地以前已经清了，落地收到的那盏要留着一格
 	skill_uses += 1
 	return true
 
@@ -822,6 +830,7 @@ func clone() -> BoardSim:
 	c.skill_limit = skill_limit
 	c.strict_targets = strict_targets
 	c.no_return = no_return
+	c.pole_far = pole_far
 	c.home_things = home_things
 	c.shields = shields
 	c.keep_combo = keep_combo

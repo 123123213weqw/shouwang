@@ -34,15 +34,19 @@ SW_HOST=WZU_4080 SW_XVFB=none SW_DISPLAY=:0 SW_RENDERER=nvidia SW_AUDIO=Dummy SW
   tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_ikk.txt skill_ikk   # 技能的真游戏流程（选目标、取消、步数 0）
 SW_CHAR=4 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18          # 货郎的那一套
 SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_YV.txt skill_YV   # 货郎：担里的东西落在缺口上、放在脚底下
+SW_CHAR=2 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18          # 船家少年的那一套
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_oye.txt skill_oye   # 船家少年：一篙落在灯上、落在空格上、步数是 0 篙是满的
 ```
 
-两套都这么验过（小鼓手 2026-12-01，货郎 2026-12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
+小鼓手、货郎都这么验过（2026-12-01、12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
 `agent.sh` 同时只能跑一个长的（`pbots`、`drive`）：它每次都往服务器上传一遍脚本，另一个正在跑的会被截断。
 
 小鼓手的技能（2026-12-01 定）：放莲蓬的那一刻连击清零，拿了回到 3——一笔交易。真游戏（`main.gd` 的 `_skill_at`）、
 模拟器（`board_sim.gd` 的 `use_skill`）、本地检查器（`check.py` 的 `check_skill`）三处一个规矩，改一处要三处一起改。
 锁怎么画见 `ikk_PLAN.md`。货郎的技能（开担）连击不掉，担子里是什么由关卡定（`pedlar_item`），锁和坑见 `YV_PLAN.md`；
 `walk.py` 里 `YV` 是货郎（每点连击 0.2 格、5 盏灯充满、担里是关卡定的那一件）。
+船家少年的技能（一篙到底）距离不限、落地以前连击减半、落在灯上那盏照常充一格，锁和坑见 `oye_PLAN.md`；`walk.py` 里 `oye` 是船家少年
+（`skill:x,y` 是一篙落到那一格）。求解器给它多三条：穷举时一篙只认跳不到的灯（`BoardSim.pole_far`）、量活路只算最近的六盏、试玩者每处只撑最近的两盏。
 
 服务器默认 WZU_4080（有自己的显示和显卡）。第一次用先 `tools/playtest/agent.sh a7 setup` 和 `import`。
 
@@ -61,3 +65,7 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
 三格宽的灯荒等于没有）；小鼓手的莲蓬放下去连击先清零，没有这个问题，可它回头在走过的格子上放一枚能借回 3 点——斜跳锁要 3，救得回来。
 
 一条规矩改了要四处一起改：真游戏（`main.gd`）、模拟器（`board_sim.gd`）、本地检查器（`check.py`）、真游戏的镜像局面（`pad_adapter.gd` 的 `_live_sim`、`_skill_of`）。
+真游戏里还有两条容易漏的规矩，模拟器都有、画关时要记着：**刚离开的格子总能跳回去**（撑过江还能跳回起脚的那格），**水车开了以后收灯不再充能**。
+
+`cycle.sh <关卡名>` 跑完一关，`builds/character_levels/<关卡名>.normal` 里是中等档的完整输出（活路、时机、试玩者、对手）。
+传给求解器的额外参数写在关卡名后面（`bash cycle.sh oye_9 trace=1`）；手工敲 `agent.sh a7 puzzles` 时这些参数要写成一串、放在引号里（它只认第 5 个参数）。

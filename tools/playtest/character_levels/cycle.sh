@@ -9,6 +9,7 @@
 # 服务器：默认 WZU_4080（它有自己的显示和显卡，不用 Xvfb）；换别的设 SW_HOST（比如 SW_HOST=WZU_V100），按需再设 SW_RENDERER 等。
 #   solver 不开窗口，哪台都行；下面的 drive / pbots 要开窗口
 set -o pipefail                        # 关卡脚本 | setlevel.py：前头的脚本挂了也算失败，不然会拿旧关卡接着量
+# 解法、技能下标、各档的输出都落在 builds/character_levels/（不进仓库）。
 cd "$(dirname "$0")/../../.." || exit 1
 HERE=tools/playtest/character_levels
 OUT=builds/character_levels
@@ -41,7 +42,7 @@ regen ""
 tools/playtest/agent.sh a7 sync >/dev/null 2>&1 || { echo "连不上服务器 $SW_HOST（先跑 a7 setup）"; exit 1; }
 
 # 第一遍：让求解器找解法（中等档）
-tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=normal model=$model char=$who cap=3000000 $*" > "$OUT/$n.find" 2>&1
+tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=normal model=$model char=$who cap=3000000 opencap=400000 $*" > "$OUT/$n.find" 2>&1
 line=$(grep -a -o 'solution \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^solution //')
 skills=$(grep -a -o 'skill_steps \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^skill_steps //')
 [ -n "$line" ] || { echo "求解器没找到解法："; grep -a "FAIL\|解不出" "$OUT/$n.find" | cut -c1-220 | head -5; exit 1; }
@@ -54,7 +55,7 @@ tools/playtest/agent.sh a7 sync >/dev/null 2>&1
 ok=""
 for round in 1 2 3; do
 	for t in easy normal hard extreme; do
-		( tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=$t model=$model char=$who cap=3000000 $*" > "$OUT/$n.$t" 2>&1 ) &
+		( tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=$t model=$model char=$who cap=3000000 opencap=400000 $*" > "$OUT/$n.$t" 2>&1 ) &
 	done
 	wait
 	bad=""
