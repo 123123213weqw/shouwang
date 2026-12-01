@@ -20,9 +20,9 @@
   Jump_Land ×9                           真鼓掉音高 + 低频往下沉（164→64 赫兹）+ 木头 | "嚓"。九记鼓 × 三种高低
   Fish_Spawn Layer A ×3                  一团低频的"晕" | 玻璃 + 闪光
   Fish_Land ×5                           低频"噗通" | 水珠 + 水花
-  Fish_Loot ×10                          连击的梯子：一点低频 | 金币、手钟的两声上行、一层比一级多的闪光。连击到几放第几级
-                                         （scripts/fish.gd 的 LOOT_LADDER、main.gd 的 loot_step）：高的那个音沿五声音阶 D6 E6 F#6 A6 B6
-                                         D7 E7 F#7 A7 B7，总响度从 -15 匀着走到 -10.5 分贝，第十级（连击满堂）加一记锣
+  Fish_Loot ×10                          踩灯、连击的梯子：所有频段一起扬上去 38 毫秒，在顶点上收住；顶点上是木头的一敲加一声短促的亮音
+                                         （五个版本，见 LOOT_STYLE）。连击到几放第几级（scripts/fish.gd 的 LOOT_LADDER、main.gd 的 loot_step）：
+                                         亮的那个音沿五声音阶 D6 E6 F#6 A6 B6 D7 E7 F#7 A7 B7，总响度从 -11 匀着走到 -7 分贝，第十级（连击满堂）加一记锣
   Upgrade_Loot ST                        低频 + 大鼓 | 上扬 → 一记亮的 → 一串钟 + 闪光
   Portal_Loot ST                         大鼓 + 锣 + 低频 | 气流上扬 → 传送 + 一串钟 + 一片水
 有音高的都落在曲子的调（D 大调五声）上。
@@ -49,9 +49,11 @@ SR = kit.SR
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 7300
 # 每类多长（连混响的尾巴）。常响的几类要干脆：游戏里一个播放器一次只放一个，尾巴长了连着响会被下一次硬切断
-LENGTH = {"click": 0.17, "hovera": 0.13, "hoverb": 0.18, "launch": 0.24, "land": 0.24, "spawn": 0.8, "fishland": 0.55, "loot": 0.7,
+LENGTH = {"click": 0.17, "hovera": 0.13, "hoverb": 0.18, "launch": 0.24, "land": 0.24, "spawn": 0.8, "fishland": 0.55, "loot": 0.45,
           "upgrade": 1.9, "portal": 2.6}
 FADE = {"upgrade": 0.25, "portal": 0.3}
+# 压肥的时候尖峰留多少分贝（比 20 毫秒均方的峰值高的那部分软削掉）。踩灯是短促的瞬态、峰均比高：留得少一点，同样高的采样峰值下更响更密，也才不至于顶着上限
+CREST = {"loot": 8.0}
 # 三摊各自最响的时候有多响：每一摊取"20 毫秒均方的峰值"。沉的写分贝，身体和亮的写比沉的低多少。
 # 括号里是原来那一套的数（中位数）。沉的和身体的照原来的来；亮的给常响的几类加了 3 分贝（原来这几类 500 赫以上几乎没有）
 LEVELS = {"click": (-10.0, -5.0, -17.4),      # 原来  -10.4  -5.0  -20.4
@@ -61,15 +63,15 @@ LEVELS = {"click": (-10.0, -5.0, -17.4),      # 原来  -10.4  -5.0  -20.4
           "land": (-15.5, -5.5, -13.5),       # 原来  -15.9   -5.5  -16.5
           "spawn": (-22.5, 5.0, 6.0),         # 原来  -23.0   +7.0   +5.0
           "fishland": (-25.5, -4.0, 5.0),     # 原来  -26.3   -4.7   +3.0
-          "loot": (-23.5, -3.4, 2.5),         # 原来  -23.9   -3.4   +1.2
+          "loot": (-23.0, 1.0, 0.0),           # 踩灯不用这个（每一级有自己的目标，见下面"踩灯"一节的 LADDER_WANT）；原来  -23.9   -3.4   +1.2
           "upgrade": (-30.0, 5.0, 20.7),      # 原来  -32.9   +3.3  +20.7
           "portal": (-21.0, -7.0, -1.0)}      # 原来  -22.4   -7.6   -3.1
 # 采样峰值的上限（分贝）：免得和音乐叠起来削波（音乐自己的峰值是 -1.5）。试听文件里量过：这一套和两首曲子叠起来最高 -0.4 以内
-CEILING = {"click": -1.5, "hovera": -8.0, "hoverb": -5.0, "launch": -4.0, "land": -4.0, "spawn": -3.4, "fishland": -4.6, "loot": -3.4,
+CEILING = {"click": -1.5, "hovera": -8.0, "hoverb": -5.0, "launch": -4.0, "land": -4.0, "spawn": -3.4, "fishland": -4.6, "loot": -5.0,
            "upgrade": -2.8, "portal": -3.2}
-SEND = {"click": 0.07, "hovera": 0.07, "hoverb": 0.07, "launch": 0.08, "land": 0.07, "spawn": 0.22, "fishland": 0.16, "loot": 0.22,
+SEND = {"click": 0.07, "hovera": 0.07, "hoverb": 0.07, "launch": 0.08, "land": 0.07, "spawn": 0.22, "fishland": 0.16, "loot": 0.10,
         "upgrade": 0.28, "portal": 0.32}
-RT60 = {"click": 0.32, "hovera": 0.24, "hoverb": 0.32, "launch": 0.32, "land": 0.36, "spawn": 0.8, "fishland": 0.64, "loot": 0.8, "upgrade": 1.0, "portal": 1.2}
+RT60 = {"click": 0.32, "hovera": 0.24, "hoverb": 0.32, "launch": 0.32, "land": 0.36, "spawn": 0.8, "fishland": 0.64, "loot": 0.4, "upgrade": 1.0, "portal": 1.2}
 
 WOOD_LIGHT = ("impact_wood_light_000.ogg", "impact_wood_light_002.ogg", "impact_wood_light_004.ogg")
 WOOD_MID = ("impact_wood_medium_000.ogg", "impact_wood_medium_002.ogg", "impact_wood_medium_004.ogg")
@@ -105,9 +107,12 @@ def drum(name, seconds, tau, semitones=0.0):
     return chopped(take(name, semitones, seconds + 0.1), seconds, tau, 0.0, min(0.05, seconds * 0.3))
 
 
-def knock(name, seconds=0.07, semitones=0.0, tau=0.016, cutoff=1200.0):
-    """木头的一敲，收短。它本来就是一千赫以下的声音，再陡着切掉上面的：不然敲的那一下会把"亮的"名额占掉"""
-    return chopped(synth.lowpass(take(name, semitones, seconds + 0.05), cutoff, 3), seconds, tau, 0.0, min(0.03, seconds * 0.4))
+def knock(name, seconds=0.07, semitones=0.0, tau=0.016, cutoff=1200.0, floor=0.0):
+    """木头的一敲，收短。它本来就是一千赫以下的声音，再陡着切掉上面的：不然敲的那一下会把"亮的"名额占掉。
+    给了 floor 的话下面的也切掉，切得陡（六阶）：踩灯里那一记得待在"身体"那一摊里。三阶的话 150 赫以下还漏得不少，
+    和低频那口"嗡"的频率又挨得近，两者忽而相长忽而相消，解轻重就解不准（2026-12-01 量出来的）"""
+    x = take(name, semitones, seconds + 0.05)
+    return chopped(synth.bandpass(x, floor, cutoff, 6) if floor else synth.lowpass(x, cutoff, 3), seconds, tau, 0.0, min(0.03, seconds * 0.4))
 
 
 def tick(name, seconds=0.03, semitones=0.0, tau=0.006):
@@ -178,10 +183,12 @@ def fit_buses(buses, want, rounds=3):
     return 10 * np.log10(power)
 
 
-def render(layers, kind, drive=1.0, delta=0.0, target=None):
+def render(layers, kind, drive=1.0, delta=0.0, target=None, rounds=3):
     """把几层叠起来，三摊的轻重分别解出来，走加工链：解轻重 → 压肥 → 饱和 → 补回沉的响度 → 限幅。
     layers: [(从第几秒起, 这一层, 轻重, 分法)]，分法："all" 按频段拆到三摊；"sub"/"body"/"light" 整层算哪一摊就放哪一摊。
-    target：这一条的三摊对到哪儿（不给就用 LEVELS 里这一类的）；delta：这一条的沉的比目标高多少分贝"""
+    target：这一条的三摊对到哪儿（不给就用 LEVELS 里这一类的）；delta：这一条的沉的比目标高多少分贝。
+    rounds 是 fit_buses 补差值的轮数（默认 3）。踩灯只要 1 轮：它那记木头漏进低频的一点和低频那口"嗡"会相消掉零点几分贝，
+    每补一轮都把这当成"不够"再往上加，三轮下来低频就多了 2 分贝。剩的那一点由下面"补回沉的响度"收尾"""
     sub, body, light = [], [], []
     for at, x, gain, mode in layers:
         if mode == "all":
@@ -192,10 +199,11 @@ def render(layers, kind, drive=1.0, delta=0.0, target=None):
     buses = [place(part) for part in (sub, body, light)]
     n = max(len(v) for v in buses)
     w, m, d = [np.concatenate([v, np.zeros(n - len(v))]) for v in buses]
-    m, d = fatten(m), fatten(d)
+    c = CREST.get(kind, 9.0)                           # 压肥时尖峰留多少分贝
+    m, d = fatten(m, c), fatten(d, c)
     base = LEVELS[kind] if target is None else target
     want = base[0] + np.array([delta, base[1], base[2]])                          # 身体和亮的写成绝对响度
-    w, m, d = (v * 10 ** (g / 20) for v, g in zip((w, m, d), fit_buses((w, m, d), want)))
+    w, m, d = (v * 10 ** (g / 20) for v, g in zip((w, m, d), fit_buses((w, m, d), want, rounds)))
     heavy, lite = w + m, d
     if drive != 1.0:                              # 饱和在整叠上做（更密）；亮的取"整叠饱和后减去沉和身体饱和后"的那部分，留着后面单独压
         c = drive * 0.8 / (np.abs(heavy + lite).max() + 1e-12)
@@ -292,46 +300,129 @@ def fishland(i):
     return render(layers, "fishland", drive=1.3, delta=(0.3, -0.2, 0.1, -0.3, 0.0)[i])
 
 
-# 连击的梯子：收灯的音效有十级，连击到几就放第几级。每高一级，高的那个音沿五声音阶上一步（和曲子同一个调），
-# 再给它添一点东西（材料，轻重）；越往上越亮、越厚。第十级是连击满堂
-LADDER = ((86, ()),                                                        # D6  手钟
-          (88, ()),                                                        # E6  手钟
-          (90, (("glass_006.wav", 0.5),)),                                 # F#6 手钟加玻璃
-          (93, (("bottle", 0.5),)),                                        # A6  手钟加一声瓶子的清响
-          (95, (("glass_003.wav", 0.5),)),                                 # B6  手钟加玻璃
-          (98, (("confirmation_003.wav", 0.7), ("glass_005.wav", 0.4))),   # D7
-          (100, (("chime_single", 0.6),)),                                 # E7
-          (102, (("chime_single", 0.6),)),                                 # F#7
-          (105, (("bell", 0.6),)),                                         # A7
-          (107, (("bell", 0.7), ("star", 0.6))))                          # B7  满堂：小铃加一片闪光，底下再加一记锣
+# ================================================================ 踩灯（收灯）：连击的梯子
+# 骨架照游戏原来那一套量出来的样子：所有频段一起往上扬 38 毫秒，在顶点上脆脆地收住（原来那一声是"唰"地扬上去、顶点最响、
+# 十几毫秒就掉下去）。中间换过的一版是一上来就"叮"、然后嗡嗡响一百多毫秒，听着人机——平、拖、闷。
+# 顶点上放连击梯子的那个音，连击到几就放第几级。顶点上的那一下有五个版本，LOOT_STYLE 挑一个，改一个词重新生成就行：
+LOOT_STYLE = "叮"
+#   叮  一记木头的"嗒"加一声短促的亮音（钟琴截到六七十毫秒）：又脆又有音高。默认这一版
+#   铃  钟琴的一个音，响一百多毫秒
+#   木  只有木头的"嗒"（随级别变高变亮），只带一点钟琴
+#   泡  一颗水珠弹到那个音上，带一小片水花
+#   脆  只有脆的几记"嗒"，没有音高，十几毫秒就没了
+LADDER = (86, 88, 90, 93, 95, 98, 100, 102, 105, 107)     # 十级的音高：D6 E6 F#6 A6 B6 D7 E7 F#7 A7 B7
+STOMP_AT = 0.038                                          # 顶点在第几秒
+# 钟琴六条录音的实际音高（MIDI）。按文件名来（VCSL 标得比实际低一个八度）：钟琴的基频很弱，自动量会把第三根泛音（约 2.8 倍频率）
+# 当成基频，六条里错三条。其中三条（C5、G6、C7 那三条）自动量的结果和这里对得上
+GLOCKS = {"glock_medium_G4_01.wav": 79.0, "glock_medium_C5_01.wav": 84.0, "glock_medium_G5_01.wav": 91.0,
+          "glock_medium_C6_01.wav": 96.0, "glock_medium_G6_01.wav": 103.0, "glock_medium_C7_01.wav": 108.0}
+WOOD_CLICKS = ("wood_click_f_rr1.wav", "wood_click_f_rr2.wav", "wood_click_ff.wav")
+# 每一级的总响度（人耳计权后的峰值）：从 -11 匀着走到 -7.5。各级亮的比沉的高多少分贝（LADDER_BRIGHT，每版十个数）是对着这个响度
+# 用 calibrate_loot 逐级校准出来的。换了顶点上的材料、或者改了这一节的别的数，要重新校准：
+#   python3 tools/audio/sfx.py --calibrate-loot 铃        把印出来的那一行填进 LADDER_BRIGHT
+LADDER_WANT = (-11.0, -10.6, -10.1, -9.7, -9.2, -8.8, -8.4, -8.1, -7.8, -7.5)
+LADDER_BRIGHT = {                 # 每一版：十个数，亮的比沉的高多少分贝（--calibrate-loot 逐版算出来的）
+    "叮": (6.4, 5.1, 4.3, 4.2, 3.4, 7.6, 9.1, 7.8, 12.0, 9.9),
+    "铃": (5.4, 4.3, 3.9, 3.1, 2.8, 7.4, 7.9, 8.7, 11.4, 11.5),
+    "木": (5.7, 5.6, 3.9, 4.4, 4.6, 6.2, 9.1, 8.9, 11.9, 9.8),
+    "泡": (8.5, 6.5, 10.0, 3.4, 11.6, 11.5, 12.1, 12.7, 12.7, 12.9),
+    "脆": (3.4, 2.6, 1.8, 1.9, 2.0, 2.7, 5.5, 7.6, 9.7, 9.0),
+}
+
+
+def swipe(g, seconds=STOMP_AT, curve=2.4):
+    """扬上去的那一下：250 赫以上的宽频噪声（中心也往上滑一点），包络一路往上扬，到顶就收（4 毫秒掉一截）。
+    低频不归它管（交给 swell）：一段噪声的低频要是同时分进两摊、两摊的增益又差十几分贝，合起来的时候 125 到 150 赫兹那一段
+    会忽而相长忽而相消，顶点前的低频就发软"""
+    tail = 0.016
+    s = synth.normalize(synth.highpass(synth.swept_noise(seconds + tail, lambda t: 900.0 * (2600.0 / 900.0) ** (min(t / seconds, 1.0) * 0.8), 1.7, g), 250.0, 2))
+    t = np.arange(len(s)) / SR
+    return s * np.where(t < seconds, (t / seconds) ** curve, np.exp(-(t - seconds) / 0.004))
+
+
+def swell(seconds=STOMP_AT):
+    """低频跟着一起扬上去的那一口"""
+    x = whoomp(58.0, 104.0, seconds + 0.02, glide=0.05, swell=seconds, tau=0.3, drive=1.6)
+    t = np.arange(len(x)) / SR
+    return x * np.where(t < seconds, 1.0, np.exp(-(t - seconds) / 0.012))
+
+
+def glock(note, seconds, tau):
+    """钟琴的一个音：离它最近的那条录音（最多偏三四个半音），变到这个音，截短"""
+    file, base = min(GLOCKS.items(), key=lambda row: abs(row[1] - note))
+    return chopped(take(file, note - base, seconds + 0.1), seconds, tau, 0.0008, 0.06)
+
+
+def stomp_top(style, i, note, g, rise):
+    """顶点上的那一下，五个版本"""
+    at = STOMP_AT
+    if style == "叮":
+        return [(at, chopped(take(WOOD_CLICKS[i % 3], i * 1.2, 0.2), 0.08, 0.02, 0.0, 0.025), 1.0, "light"),
+                (at, glock(note, 0.17, 0.05), 0.9, "light"), (at, tick("select_002.wav", 0.03, i, 0.005), 0.3, "light")]
+    if style == "铃":
+        return [(at, glock(note, 0.3, 0.085), 1.0, "light"), (at, tick("select_007.wav", 0.025, i, 0.005), 0.55, "light"),
+                (at + 0.012, air("sparkle", 0.25, 0.0, 0.0, 4000.0, 14000.0), 0.15 + 0.25 * rise, "light")]
+    if style == "木":
+        return [(at, chopped(take(WOOD_CLICKS[i % 3], i * 1.2, 0.2), 0.1, 0.022, 0.0, 0.03), 1.0, "light"),
+                (at, glock(note, 0.16, 0.045), 0.35, "light"), (at, tick("select_002.wav", 0.03, i, 0.005), 0.3, "light")]
+    if style == "泡":
+        return [(at, inst.plink(hz(note - 12), hz(note), 0.17, g), 1.0, "light"), (at, bell("drop", note, 0.15, 0.05), 0.6, "light"),
+                (at + 0.01, wet("splash_puddle", 0.2, 0.0, 0.0, i * 0.5), 0.30 + 0.2 * rise, "light"),
+                (at, tick("select_007.wav", 0.02, i, 0.004), 0.35, "light")]
+    if style == "脆":
+        return [(at, tick("click_004.wav", 0.02, i, 0.004), 1.0, "light"), (at, tick("select_008.wav", 0.02, i, 0.004), 0.6, "light"),
+                (at, tick("tick_001.wav", 0.03, i, 0.006), 0.7, "light"), (at, tick("select_007.wav", 0.02, i, 0.004), 0.5, "light")]
+    raise ValueError("没有「%s」这一版：叮、铃、木、泡、脆" % style)
+
+
+def loot_rung(i, style, high):
+    """踩灯，梯子的第 i + 1 级（style 这一版，亮的比沉的高 high 分贝）：
+    所有频段一起扬上去 38 毫秒 → 顶点上木头的一敲、一点气声、这一版自己的那一下。第十级（连击满堂）加一记锣"""
+    step = i + 1
+    g = np.random.default_rng(SEED + 700 + i)
+    rise = i / 9.0                                                # 第一级是 0，第十级是 1
+    layers = [(0.0, swipe(g), 1.0, "all"), (0.0, swell(), 1.0, "sub"),
+              (STOMP_AT, knock(WOOD_LIGHT[i % 3], 0.055, i * 0.6, 0.012, 900.0, 300.0), 1.0, "body"),
+              (STOMP_AT, crack(g, 5000.0, 14000.0, 0.0025), 0.5 + 0.3 * rise, "light")]
+    layers += stomp_top(style, i, LADDER[i], g, rise)
+    if step == len(LADDER):
+        layers.append((STOMP_AT, chopped(take("gong_p.wav", 0.0, 0.6), 0.5, 0.25, 0.0, 0.12), 0.45, "all"))
+    # 沉的从 -23 厚到 -17.5 分贝，身体从比沉的高 1 分贝到高 5 分贝；亮的见 LADDER_BRIGHT，好让总响度按 LADDER_WANT 一级一级匀着走
+    return render(layers, "loot", drive=1.3, delta=(-0.2, 0.2, -0.1, 0.3, 0.0, -0.2, 0.2, -0.1, 0.1, 0.0)[i],
+                  target=(-23.0 + 5.5 * rise, 1.0 + 4.0 * rise, high), rounds=1)
+
+
+def loudness(x):
+    """总响度：人耳计权后 2 毫秒平滑的包络峰值（分贝）"""
+    z = np.exp(-2j * np.pi * np.fft.rfftfreq(len(x), 1 / SR) / SR)
+    shelf = (1.53512485958697 - 2.69169618940638 * z + 1.19839281085285 * z * z) / (1 - 1.69065929318241 * z + 0.73248077421585 * z * z)
+    high = (1 - 2 * z + z * z) / (1 - 1.99004745483398 * z + 0.99007225036621 * z * z)
+    y = np.fft.irfft(np.fft.rfft(x) * (shelf * high), n=len(x))
+    return kit.db(np.sqrt(np.convolve(y ** 2, np.ones(96) / 96, mode="same")).max())
+
+
+def calibrate_loot(style):
+    """对着 LADDER_WANT 逐级定这一版亮的该比沉的高多少分贝：每一级先按 8 分贝做一遍，量总响度，差多少补八成，来回六遍；
+    哪一级的采样峰值顶到上限了，就不再往上加。算出来的十个数填进 CALIBRATED（不然每次生成都得重算）"""
+    high = [8.0 + 2.0 * i / 9.0 for i in range(len(LADDER))]
+    for _ in range(6):
+        fresh = list(high)
+        for i, (h, want) in enumerate(zip(high, LADDER_WANT)):
+            x = loot_rung(i, style, h)
+            if kit.db(np.abs(x).max()) < CEILING["loot"] + 0.3:
+                fresh[i] = h + (want - loudness(x)) * 0.8
+        high = fresh
+    return tuple(round(h, 1) for h in high)
 
 
 def loot(i):
-    """收灯，连击的梯子的第 i + 1 级：一点低频 | 金币、手钟的两声上行（高的那个音见 LADDER）、一层比一级多的闪光。第十级加一记锣"""
-    step = i + 1
-    g = np.random.default_rng(SEED + 700 + i)
-    top = LADDER[i][0]
-    rise = (step - 1) / 9.0                                                # 第一级是 0，第十级是 1
-    layers = [(0.0, whoomp(120.0, 80.0, 0.3, glide=0.1, swell=0.01, tau=0.1, drive=1.4), 1.0, "all"),
-              (0.0, bell("coin_a", 81, 0.3, 0.1), 1.0, "light"), (0.0, chime(81, 0.4, 0.15), 0.8, "light"),
-              (0.06, chime(top, 0.6, 0.3), 0.9, "light"),
-              (0.0, air("sparkle", 0.5, 0.0, 0.0, 2000.0, 14000.0), 0.2 + 0.7 * rise, "light"),
-              (0.06, shimmer(WINDCHIMES[1], 0.4, 0.2, 0.14), 0.3 + 0.5 * rise, "light"),
-              (0.0, crack(g, 3000.0, 11000.0, 0.003), 0.1, "light")]
-    for name, gain in LADDER[i][1]:
-        if name == "star":
-            layers.append((0.1, air("star", 0.8, 0.0, 0.0, 1500.0, 14000.0), gain, "light"))
-        else:
-            layers.append((0.06, bell(name, top, 0.45, 0.18), gain, "light"))
-    if step == len(LADDER):
-        layers.append((0.0, chopped(take("gong_p.wav", 0.0, 0.8), 0.7, 0.3, 0.0, 0.15), 0.5, "all"))
-    # 越往上越强，但有头：沉的从 -23.5 厚到 -20.5 分贝；亮的见 LADDER_BRIGHT。量下来十级的总响度从 -15 匀着走到 -10.5 分贝左右
-    # （人耳修正后的峰值），第十级比第一级强四五分贝。第六级起音高过了两千赫，人耳对那段更敏感，所以那几级亮的要少给一点
-    return render(layers, "loot", drive=1.2, delta=(-0.2, 0.2, -0.1, 0.3, 0.0, -0.2, 0.2, -0.1, 0.1, 0.0)[i],
-                  target=(-23.5 + 3.0 * rise, -3.4, LADDER_BRIGHT[i]))
+    """踩灯，连击的梯子的第 i + 1 级（LOOT_STYLE 那一版）"""
+    if LOOT_STYLE not in LADDER_BRIGHT:
+        raise SystemExit("踩灯的「%s」这一版还没校准轻重：先跑 python3 tools/audio/sfx.py --calibrate-loot %s，把印出来的那一行填进 LADDER_BRIGHT"
+                         % (LOOT_STYLE, LOOT_STYLE))
+    return loot_rung(i, LOOT_STYLE, LADDER_BRIGHT[LOOT_STYLE][i])
 
 
-LADDER_BRIGHT = (2.5, 2.9, 3.3, 3.7, 4.1, 1.9, 3.8, 3.4, 4.7, 5.3)     # 每一级亮的比沉的高多少分贝
 
 
 def upgrade(i=0):
@@ -383,8 +474,17 @@ def main():
     parser.add_argument("--samples", type=Path, default=rec.SAMPLES_DIR, help="采样在哪儿（默认 tools/audio/recordings/）")
     parser.add_argument("--fetch-samples", action="store_true", help="按清单取采样（下到 --samples 那儿），核对校验值")
     parser.add_argument("--check", action="store_true", help="只核对：重新生成，和 --output 里的 48 个比，差过最后两位就不算一样")
+    parser.add_argument("--loot-style", metavar="版", help="这一回踩灯用哪一版（叮、铃、木、泡、脆），不改脚本；想试别的版本的时候配 --output 用")
+    parser.add_argument("--calibrate-loot", metavar="版", help="不生成：对着一级的响度把踩灯某一版（叮、铃、木、泡、脆）各级亮的轻重算出来，"
+                                                          "把印出来的那一行填进 sfx.py 的 CALIBRATED")
     args = parser.parse_args()
     rec.SAMPLES_DIR = args.samples
+    if args.loot_style:
+        global LOOT_STYLE
+        LOOT_STYLE = args.loot_style
+    if args.calibrate_loot:
+        print('%s: (%s),' % (args.calibrate_loot, ", ".join("%.1f" % h for h in calibrate_loot(args.calibrate_loot))))
+        return
     if args.fetch_samples:
         rec.fetch(args.samples)
         print("采样取好了：%d 条，在 %s" % (len(rec.SOURCES), args.samples))
