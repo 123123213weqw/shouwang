@@ -16,6 +16,15 @@ class_name Fish extends Node3D
 @onready var portal_loot_audio: AudioStreamPlayer = $PortalLootAudio
 @onready var upgrade_loot_audio: AudioStreamPlayer = $UpgradeLootAudio
 
+## 收灯的声音是一把十级的梯子（tools/audio/sfx.py 的 LADDER），连击到几就放第几级：高的那个音沿五声音阶一步比一步高，也一步比一步强。
+## 场景里 LootAudio 挂的那十条只是为了编辑器里能试听；真放的时候由 loot() 按级数挑
+const LOOT_LADDER: Array[AudioStream] = [
+	preload("res://assets/audio/sfx/Fish_Loot_001.wav"), preload("res://assets/audio/sfx/Fish_Loot_002.wav"),
+	preload("res://assets/audio/sfx/Fish_Loot_003.wav"), preload("res://assets/audio/sfx/Fish_Loot_004.wav"),
+	preload("res://assets/audio/sfx/Fish_Loot_005.wav"), preload("res://assets/audio/sfx/Fish_Loot_006.wav"),
+	preload("res://assets/audio/sfx/Fish_Loot_007.wav"), preload("res://assets/audio/sfx/Fish_Loot_008.wav"),
+	preload("res://assets/audio/sfx/Fish_Loot_009.wav"), preload("res://assets/audio/sfx/Fish_Loot_010.wav")]
+
 @export var colors: Array[Color]
 @export var upgrade_color: Color
 @export var end_portal_color: Color
@@ -66,13 +75,12 @@ func _process(delta: float) -> void:
 	if not is_portal: animation_player.speed_scale = main.combo / 20.0 + 1.0
 	sprite_3d.scale = lerp(sprite_3d.scale, Vector3.ONE, delta * 5.0)
 	
-func loot():
+## 收走这盏灯。step 是收灯的梯子的第几级（1 到 10；main.loot_step() 算），水车和道具不看它
+func loot(step: int = 1):
 	if is_portal: portal_loot_audio.play()
 	elif is_upgrade: upgrade_loot_audio.play()
-	else: 
-		#loot_audio.pitch_scale = 1.0 + float(main.combo / 10.0)
-		loot_audio.play()
-		
+	else: play_loot(step)
+
 	animation_player.play("looted")
 	if not is_portal and not is_upgrade:
 		get_tree().create_tween().tween_property(self, "global_position", main.end_portal_instance.global_position, animation_player.current_animation_length / 2.0)
@@ -80,6 +88,11 @@ func loot():
 		main.end_portal_instance.bump()
 	if is_upgrade:
 		get_tree().create_tween().tween_property(sprite_container, "global_position", sprite_container.global_position + Vector3.UP * 3.0, animation_player.current_animation_length / 2.0)
+
+## 放收灯梯子的第 step 级（出了头的按头尾算）。只出声，不动灯
+func play_loot(step: int) -> void:
+	loot_audio.stream = LOOT_LADDER[clampi(step, 1, LOOT_LADDER.size()) - 1]
+	loot_audio.play()
 
 ## 夜巡走过：这盏灯灭了。火光缩下去，然后收走。不走 loot() 那一套（那是被人收走的动静）
 func go_out():

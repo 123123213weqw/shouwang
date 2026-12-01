@@ -1,4 +1,4 @@
-"""生成游戏里的 43 个音效，写到 assets/audio/sfx/（文件名不变，场景和导入设置都不用动）。每次算出来一模一样。
+"""生成游戏里的 48 个音效，写到 assets/audio/sfx/。每次算出来一模一样。
 
 这一套对着两处反馈做："没原来的带感了"和"音效种类少了"。
   带感  原来那一套的劲在"沉"：点击、悬停、起跳、落地的主体是合成的低频嗡声（点击是 59 赫兹的一声，起跳从 47 滑到 158 赫兹，
@@ -10,7 +10,7 @@
 我听不见：轻重、频段、音高都是量出来的。
 
     python3 tools/audio/music.py --fetch-samples                  # 采样和音乐共用一份清单（第一次先取）
-    python3 tools/audio/sfx.py                                    # 生成 43 个，覆盖 assets/audio/sfx/ 里的
+    python3 tools/audio/sfx.py                                    # 生成 48 个，覆盖 assets/audio/sfx/ 里的
     python3 tools/audio/sfx.py --check                            # 重新生成一遍，核对 assets/audio/sfx/ 里的是不是就这样
 
 十类（文件名的前缀）：
@@ -20,7 +20,9 @@
   Jump_Land ×9                           真鼓掉音高 + 低频往下沉（164→64 赫兹）+ 木头 | "嚓"。九记鼓 × 三种高低
   Fish_Spawn Layer A ×3                  一团低频的"晕" | 玻璃 + 闪光
   Fish_Land ×5                           低频"噗通" | 水珠 + 水花
-  Fish_Loot ×5                           一点低频 | 金币 + 手钟的两声上行
+  Fish_Loot ×10                          连击的梯子：一点低频 | 金币、手钟的两声上行、一层比一级多的闪光。连击到几放第几级
+                                         （scripts/fish.gd 的 LOOT_LADDER、main.gd 的 loot_step）：高的那个音沿五声音阶 D6 E6 F#6 A6 B6
+                                         D7 E7 F#7 A7 B7，总响度从 -15 匀着走到 -10.5 分贝，第十级（连击满堂）加一记锣
   Upgrade_Loot ST                        低频 + 大鼓 | 上扬 → 一记亮的 → 一串钟 + 闪光
   Portal_Loot ST                         大鼓 + 锣 + 低频 | 气流上扬 → 传送 + 一串钟 + 一片水
 有音高的都落在曲子的调（D 大调五声）上。
@@ -47,7 +49,7 @@ SR = kit.SR
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 7300
 # 每类多长（连混响的尾巴）。常响的几类要干脆：游戏里一个播放器一次只放一个，尾巴长了连着响会被下一次硬切断
-LENGTH = {"click": 0.17, "hovera": 0.13, "hoverb": 0.18, "launch": 0.24, "land": 0.24, "spawn": 0.8, "fishland": 0.55, "loot": 0.9,
+LENGTH = {"click": 0.17, "hovera": 0.13, "hoverb": 0.18, "launch": 0.24, "land": 0.24, "spawn": 0.8, "fishland": 0.55, "loot": 0.7,
           "upgrade": 1.9, "portal": 2.6}
 FADE = {"upgrade": 0.25, "portal": 0.3}
 # 三摊各自最响的时候有多响：每一摊取"20 毫秒均方的峰值"。沉的写分贝，身体和亮的写比沉的低多少。
@@ -176,10 +178,10 @@ def fit_buses(buses, want, rounds=3):
     return 10 * np.log10(power)
 
 
-def render(layers, kind, drive=1.0, delta=0.0):
+def render(layers, kind, drive=1.0, delta=0.0, target=None):
     """把几层叠起来，三摊的轻重分别解出来，走加工链：解轻重 → 压肥 → 饱和 → 补回沉的响度 → 限幅。
     layers: [(从第几秒起, 这一层, 轻重, 分法)]，分法："all" 按频段拆到三摊；"sub"/"body"/"light" 整层算哪一摊就放哪一摊。
-    delta：这一个变体的沉的比这一类的目标高多少分贝"""
+    target：这一条的三摊对到哪儿（不给就用 LEVELS 里这一类的）；delta：这一条的沉的比目标高多少分贝"""
     sub, body, light = [], [], []
     for at, x, gain, mode in layers:
         if mode == "all":
@@ -191,7 +193,8 @@ def render(layers, kind, drive=1.0, delta=0.0):
     n = max(len(v) for v in buses)
     w, m, d = [np.concatenate([v, np.zeros(n - len(v))]) for v in buses]
     m, d = fatten(m), fatten(d)
-    want = LEVELS[kind][0] + np.array([delta, LEVELS[kind][1], LEVELS[kind][2]])      # 身体和亮的写成绝对响度
+    base = LEVELS[kind] if target is None else target
+    want = base[0] + np.array([delta, base[1], base[2]])                          # 身体和亮的写成绝对响度
     w, m, d = (v * 10 ** (g / 20) for v, g in zip((w, m, d), fit_buses((w, m, d), want)))
     heavy, lite = w + m, d
     if drive != 1.0:                              # 饱和在整叠上做（更密）；亮的取"整叠饱和后减去沉和身体饱和后"的那部分，留着后面单独压
@@ -289,16 +292,46 @@ def fishland(i):
     return render(layers, "fishland", drive=1.3, delta=(0.3, -0.2, 0.1, -0.3, 0.0)[i])
 
 
+# 连击的梯子：收灯的音效有十级，连击到几就放第几级。每高一级，高的那个音沿五声音阶上一步（和曲子同一个调），
+# 再给它添一点东西（材料，轻重）；越往上越亮、越厚。第十级是连击满堂
+LADDER = ((86, ()),                                                        # D6  手钟
+          (88, ()),                                                        # E6  手钟
+          (90, (("glass_006.wav", 0.5),)),                                 # F#6 手钟加玻璃
+          (93, (("bottle", 0.5),)),                                        # A6  手钟加一声瓶子的清响
+          (95, (("glass_003.wav", 0.5),)),                                 # B6  手钟加玻璃
+          (98, (("confirmation_003.wav", 0.7), ("glass_005.wav", 0.4))),   # D7
+          (100, (("chime_single", 0.6),)),                                 # E7
+          (102, (("chime_single", 0.6),)),                                 # F#7
+          (105, (("bell", 0.6),)),                                         # A7
+          (107, (("bell", 0.7), ("star", 0.6))))                          # B7  满堂：小铃加一片闪光，底下再加一记锣
+
+
 def loot(i):
-    """收灯：一点低频 | 金币 + 手钟的两声上行。高的那个音五个变体轮流换"""
+    """收灯，连击的梯子的第 i + 1 级：一点低频 | 金币、手钟的两声上行（高的那个音见 LADDER）、一层比一级多的闪光。第十级加一记锣"""
+    step = i + 1
     g = np.random.default_rng(SEED + 700 + i)
-    top = (86, 88, 90, 93, 95)[i]
-    coin, first = (("coin_a", 81), ("coin_d", 81), ("coin_b", 93), ("coin_a", 83), ("coin_c", 81))[i]
+    top = LADDER[i][0]
+    rise = (step - 1) / 9.0                                                # 第一级是 0，第十级是 1
     layers = [(0.0, whoomp(120.0, 80.0, 0.3, glide=0.1, swell=0.01, tau=0.1, drive=1.4), 1.0, "all"),
-              (0.0, bell(coin, first, 0.3, 0.1), 1.0, "light"), (0.0, chime(81, 0.4, 0.15), 0.8, "light"),
-              (0.06, chime(top, 0.7, 0.3), 0.9, "light"), (0.06, bell("confirmation_002.wav", top, 0.35, 0.14), (0.0, 0.6, 0.0, 0.6, 0.0)[i], "light"),
-              (0.06, shimmer(WINDCHIMES[1], 0.4, 0.4 * i, 0.14), 0.3, "light"), (0.0, crack(g, 3000.0, 11000.0, 0.003), 0.1, "light")]
-    return render(layers, "loot", drive=1.2, delta=(-0.3, 0.2, -0.1, 0.3, 0.0)[i])
+              (0.0, bell("coin_a", 81, 0.3, 0.1), 1.0, "light"), (0.0, chime(81, 0.4, 0.15), 0.8, "light"),
+              (0.06, chime(top, 0.6, 0.3), 0.9, "light"),
+              (0.0, air("sparkle", 0.5, 0.0, 0.0, 2000.0, 14000.0), 0.2 + 0.7 * rise, "light"),
+              (0.06, shimmer(WINDCHIMES[1], 0.4, 0.2, 0.14), 0.3 + 0.5 * rise, "light"),
+              (0.0, crack(g, 3000.0, 11000.0, 0.003), 0.1, "light")]
+    for name, gain in LADDER[i][1]:
+        if name == "star":
+            layers.append((0.1, air("star", 0.8, 0.0, 0.0, 1500.0, 14000.0), gain, "light"))
+        else:
+            layers.append((0.06, bell(name, top, 0.45, 0.18), gain, "light"))
+    if step == len(LADDER):
+        layers.append((0.0, chopped(take("gong_p.wav", 0.0, 0.8), 0.7, 0.3, 0.0, 0.15), 0.5, "all"))
+    # 越往上越强，但有头：沉的从 -23.5 厚到 -20.5 分贝；亮的见 LADDER_BRIGHT。量下来十级的总响度从 -15 匀着走到 -10.5 分贝左右
+    # （人耳修正后的峰值），第十级比第一级强四五分贝。第六级起音高过了两千赫，人耳对那段更敏感，所以那几级亮的要少给一点
+    return render(layers, "loot", drive=1.2, delta=(-0.2, 0.2, -0.1, 0.3, 0.0, -0.2, 0.2, -0.1, 0.1, 0.0)[i],
+                  target=(-23.5 + 3.0 * rise, -3.4, LADDER_BRIGHT[i]))
+
+
+LADDER_BRIGHT = (2.5, 2.9, 3.3, 3.7, 4.1, 1.9, 3.8, 3.4, 4.7, 5.3)     # 每一级亮的比沉的高多少分贝
 
 
 def upgrade(i=0):
@@ -330,7 +363,7 @@ def portal(i=0):
 
 BUILDERS = {"click": ("Button_Click_%03d.wav", 4), "hovera": ("Button_Hover A_%03d.wav", 3), "hoverb": ("Button_Hover B_%03d.wav", 3),
             "launch": ("Jump_Launch_%03d.wav", 9), "land": ("Jump_Land_%03d.wav", 9), "spawn": ("Fish_Spawn Layer A_%03d.wav", 3),
-            "fishland": ("Fish_Land_%03d.wav", 5), "loot": ("Fish_Loot_%03d.wav", 5), "upgrade": ("Upgrade_Loot ST.wav", 1),
+            "fishland": ("Fish_Land_%03d.wav", 5), "loot": ("Fish_Loot_%03d.wav", 10), "upgrade": ("Upgrade_Loot ST.wav", 1),
             "portal": ("Portal_Loot ST.wav", 1)}
 FOLDER = ROOT / "assets" / "audio" / "sfx"
 
@@ -349,7 +382,7 @@ def main():
     parser.add_argument("--output", type=Path, default=FOLDER, help="写到哪儿（默认就是游戏用的那个目录）")
     parser.add_argument("--samples", type=Path, default=rec.SAMPLES_DIR, help="采样在哪儿（默认 tools/audio/recordings/）")
     parser.add_argument("--fetch-samples", action="store_true", help="按清单取采样（下到 --samples 那儿），核对校验值")
-    parser.add_argument("--check", action="store_true", help="只核对：重新生成，和 --output 里的 43 个比，差过最后两位就不算一样")
+    parser.add_argument("--check", action="store_true", help="只核对：重新生成，和 --output 里的 48 个比，差过最后两位就不算一样")
     args = parser.parse_args()
     rec.SAMPLES_DIR = args.samples
     if args.fetch_samples:

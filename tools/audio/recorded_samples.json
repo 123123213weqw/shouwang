@@ -1194,6 +1194,78 @@
    "credit": "GammaGool",
    "license": "CC0-1.0",
    "source": "https://freesound.org/s/735062/"
+  },
+  {
+   "family": "bell",
+   "file": "bottle-521332.mp3",
+   "url": "https://cdn.freesound.org/previews/521/521332_4465439-hq.mp3",
+   "sha256": "060ee1464b46c19fc5584fb25be72e5e25c1366be0e004146c033dd331a0e011",
+   "note": null,
+   "start": 0.0,
+   "end": null,
+   "credit": "skylarjulian",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/s/521332/"
+  },
+  {
+   "family": "bell",
+   "file": "bell-553214.mp3",
+   "url": "https://cdn.freesound.org/previews/553/553214_5620304-hq.mp3",
+   "sha256": "bbc204faa2c72bac6c232092b3be02db8e86dc7dc873d7f79eaf6ed99896a65a",
+   "note": null,
+   "start": 0.0,
+   "end": null,
+   "credit": "NachtmahrTV",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/s/553214/"
+  },
+  {
+   "family": "bell",
+   "file": "chime-449947.mp3",
+   "url": "https://cdn.freesound.org/previews/449/449947_1844073-hq.mp3",
+   "sha256": "b249cc80e51603cf3885603805b76ede780e9ef286dbc5b635c8cfca6f976514",
+   "note": null,
+   "start": 0.0,
+   "end": null,
+   "credit": "steffcaffrey",
+   "license": "CC0-1.0",
+   "source": "https://freesound.org/s/449947/"
+  },
+  {
+   "family": "chime",
+   "file": "sus_C6_r01_main.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_C6_r01_main.wav",
+   "sha256": "202a0c95519668c7afb72835c5fd3a9a80805ba3cc9ea8bfc2f40a48d05b0283",
+   "note": 95.98,
+   "start": 0.0,
+   "end": null,
+   "credit": "Versilian Studios",
+   "license": "CC0-1.0",
+   "source": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/"
+  },
+  {
+   "family": "ui",
+   "file": "confirmation_003.wav",
+   "url": "https://raw.githubusercontent.com/Calinou/kenney-interface-sounds/4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/confirmation_003.wav",
+   "sha256": "d9b3719731a409c8109c5a049aceffbff9ff6c0ffe074a02fe52664393139b79",
+   "note": null,
+   "start": 0.0,
+   "end": null,
+   "credit": "Kenney (kenney.nl)",
+   "license": "CC0-1.0",
+   "source": "https://kenney.nl/assets/interface-sounds"
+  },
+  {
+   "family": "ui",
+   "file": "glass_005.wav",
+   "url": "https://raw.githubusercontent.com/Calinou/kenney-interface-sounds/4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/glass_005.wav",
+   "sha256": "1b996d5d334b17fc02bf6c46c8da8f401075ca3d0f605accb7db6de5f6808df9",
+   "note": null,
+   "start": 0.0,
+   "end": null,
+   "credit": "Kenney (kenney.nl)",
+   "license": "CC0-1.0",
+   "source": "https://kenney.nl/assets/interface-sounds"
   }
  ]
 }

@@ -23,7 +23,8 @@ NAMES = {"whoosh_a": "whoosh-short-789840.mp3", "whoosh_b": "woosh-582896.mp3", 
          "splash_tiny": "tiny-splash-321490.mp3", "splash": "splash-398032.mp3", "coin_a": "coin-a-347174.mp3",
          "coin_b": "coin-b-608433.mp3", "coin_c": "coin-c-538146.mp3", "coin_d": "coin-d-876168.mp3",
          "sparkle": "sparkle-511485.mp3", "star": "star-462096.mp3", "riser": "riser-685256.mp3",
-         "gong_low": "gong-low-879271.mp3", "ding": "ding-515643.mp3", "warp": "warp-735062.mp3"}
+         "gong_low": "gong-low-879271.mp3", "ding": "ding-515643.mp3", "warp": "warp-735062.mp3",
+         "bottle": "bottle-521332.mp3", "bell": "bell-553214.mp3", "chime_single": "chime-449947.mp3"}
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
