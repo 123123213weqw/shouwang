@@ -1561,9 +1561,29 @@ func debug_music() -> String:
 	return "RESULT 音乐：没过（%s；%s）" % ["；".join(problems), text]
 
 ## 音效：挂在 SFX 总线上的播放器里装的是不是现在生成的这一套（tools/audio/sfx.py）。换了音效以后在游戏里调一下，
-## 标题页调一次、进了关卡再调一次——我听不见，只能让它自己报。每个播放器报它装了几条、各多长；
-## 有空的、有不到 0.3 秒的（旧的那一套，点击、悬停、跳跃都不到 0.3 秒）就报没过。
+## 标题页调一次、进了关卡再调一次——我听不见，只能让它自己报。每一条音频按它的文件名查 SFX_LENGTHS 里该有多长，
+## 差过 0.02 秒就不算（旧的那几套长短都不一样）；没装的、空的、名字不认识的，都报没过。每个播放器报它装了几条、各多长。
 ##   call pad_adapter.gd debug_sfx
+const SFX_LENGTHS := {"Button_Click": 0.17, "Button_Hover A": 0.13, "Button_Hover B": 0.18, "Jump_Launch": 0.24, "Jump_Land": 0.24,
+		"Fish_Spawn Layer A": 0.8, "Fish_Land": 0.55, "Fish_Loot": 0.9, "Upgrade_Loot ST": 1.9, "Portal_Loot ST": 2.6}
+const SFX_NAMES := ["Button_Hover A", "Button_Hover B", "Button_Click", "Fish_Spawn Layer A", "Jump_Launch", "Jump_Land", "Fish_Land",
+		"Fish_Loot", "Upgrade_Loot ST", "Portal_Loot ST"]        # 文件名的开头。长的排前面，免得"Button_Hover A"被别的先对上
+
+## 这一条音频该多长、装的差多少。没问题就返回空串
+func _sfx_problem(one: AudioStream) -> String:
+	var file := str(one.resource_path).get_file()
+	var length := one.get_length()
+	if file == "":                                          # 导出以后可能不带文件名：那长短总得对得上其中的一类
+		for prefix in SFX_NAMES:
+			if absf(length - float(SFX_LENGTHS[prefix])) <= 0.02:
+				return ""
+		return "一条 %.2f 秒的，哪一类都不是" % length
+	for prefix in SFX_NAMES:
+		if file.begins_with(prefix):
+			var expected := float(SFX_LENGTHS[prefix])
+			return "" if absf(length - expected) <= 0.02 else "%s 该 %.2f 秒，装的是 %.2f 秒" % [file, expected, length]
+	return "不认识这一条（%s，%.2f 秒）" % [file, length]
+
 func debug_sfx() -> String:
 	var scene := get_tree().current_scene
 	if scene == null: return "RESULT 音效：没过，现在没有场景"
@@ -1584,15 +1604,18 @@ func debug_sfx() -> String:
 						bad = "第 %d 条是空的" % k
 						break
 					lengths.append(one.get_length())
+					var issue := _sfx_problem(one)
+					if issue != "" and problems.size() < 12:
+						problems.append("%s %s" % [who, issue])
 			elif stream == null:
 				bad = "没有装音频"
 			else:
 				lengths.append(stream.get_length())
+				var issue := _sfx_problem(stream)
+				if issue != "" and problems.size() < 12:
+					problems.append("%s %s" % [who, issue])
 			if lengths.is_empty():
 				bad = "一条音频都没有"
-			for length in lengths:
-				if length < 0.3:
-					bad = "有一条只有 %.2f 秒（还是旧的那一套）" % length
 			if bad != "":
 				problems.append("%s %s" % [who, bad])
 			lengths.sort()
