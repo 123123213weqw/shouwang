@@ -734,19 +734,27 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	# 3. 钥匙必需：拿掉一件就无解（简单档跳得远、步数多，拿掉也过得去的只提醒）
 	var optional: Array[String] = []
 	var unknown: Array[String] = []         # 拿掉哪几件的时侯搜到上限没算完
+	# 技能也是一把钥匙（角色关）：拿掉它——整关一次都不让放——必须无解。
+	# 只在这一关真是给这个角色画的时侯查（守夜人跑通用的关，技能本来就可有可无，不算）
+	var checks: Array = []                   # [名字, 要拿掉的东西]；东西是 null 就是拿掉技能
+	for c in board.things:
+		var kind: int = board.things[c]
+		if not BoardGen.LAMP_THINGS.has(kind): checks.append(["%s(%d,%d)" % [THING_NAMES[kind], c.x, c.y], c])
+	if not _character.is_empty() and level.for_character == _char_name and level.puzzle:
+		checks.append(["技能", null])
 	if not easy:                              # 简单档本来只提醒：它跳得远、局面最多，穷举最费时间，不查
-		for c in board.things:
-			var kind: int = board.things[c]
-			if BoardGen.LAMP_THINGS.has(kind): continue
+		for check in checks:
+			var what: String = check[0]
 			var bare := _sim(level, board, r, wind, budget, 0.0)
-			bare.things.erase(c)
+			if check[1] == null: bare.skill = BoardSim.SKILL_NONE
+			else: bare.things.erase(check[1])
 			var a := _solve(bare, false, _cap)
 			if a.capped:
-				unknown.append("%s(%d,%d)" % [THING_NAMES[kind], c.x, c.y])
-				print("      拿掉 %s(%d,%d)：搜了 %d 个局面还没搜完" % [THING_NAMES[kind], c.x, c.y, a.states])
+				unknown.append(what)
+				print("      拿掉 %s：搜了 %d 个局面还没搜完" % [what, a.states])
 			elif a.won:
-				optional.append("%s(%d,%d)" % [THING_NAMES[kind], c.x, c.y])
-				print("      不靠 %s(%d,%d) 的走法：%s" % [THING_NAMES[kind], c.x, c.y, _line_text(a.line)])
+				optional.append(what)
+				print("      不靠 %s 的走法：%s" % [what, _line_text(a.line)])
 	else:
 		print("   钥匙：简单档不查（跳得远、步数多，有的锁本来就该松）")
 	if unknown:
@@ -756,7 +764,7 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	elif not optional.is_empty():
 		fail(tag + "：这些道具不是必需的，不放手里的灯、拿掉它也过得去：%s" % "、".join(optional))
 	else:
-		print("   钥匙：%d 件都得有（拿掉任何一件就无解）" % items.size())
+		print("   钥匙：%d 件都得有（拿掉任何一件就无解）%s" % [items.size(), "，技能也得有（一次都不放就无解）" if checks.size() > items.size() else ""])
 	# 4. 对手：按章要求前几台必须输（简单档不要求；带规矩的关也一样要输）
 	var lost: Array[String] = []
 	var won: Array[String] = []
