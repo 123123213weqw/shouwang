@@ -5,6 +5,17 @@ import os, re, sys
 assert os.path.exists("tools/gen_campaign.py"), "在工程根目录下跑"
 name = sys.argv[1]
 entry = sys.stdin.read().rstrip("\n")
+# 关卡脚本要是没跑起来（语法错、名字拼错），标准输入是空的或者是一段报错——那就什么都不改，报错退出。
+# 不然会把 gen_campaign.py 里这一关的条目删掉，而管道那头的 shell 只看到本脚本是成功的
+import ast, textwrap
+try:
+    st = ast.parse(textwrap.dedent(entry)).body[0]            # 条目在 gen_campaign.py 里缩进 4 格，先去掉再读
+    node = st.value if isinstance(st, ast.Expr) else st        # 末尾带逗号的元组是一个 Tuple 语句本身，不包在 Expr 里
+    while isinstance(node, ast.Tuple) and len(node.elts) == 1 and isinstance(node.elts[0], ast.Tuple):
+        node = node.elts[0]                                     # (条目), 单独读的时候外面还套着一层一元组，剥掉
+    assert isinstance(node, ast.Tuple) and isinstance(node.elts[0], ast.Constant) and node.elts[0].value == name, "第一项不是 (\"%s\", …" % name
+except Exception as e:
+    sys.exit("setlevel.py：标准输入不是一条以 (\"%s\", 开头的完整关卡条目（%s），gen_campaign.py 没动" % (name, e))
 p = "tools/gen_campaign.py"
 s = open(p, encoding="utf-8").read()
 lines = s.split("\n")

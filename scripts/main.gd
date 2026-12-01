@@ -1452,11 +1452,17 @@ func _skill_at(tile: Tile) -> void:
 	var ch := Game.selected_character
 	match ch.active_effect:
 		CharacterResource.ActiveEffect.AddCombo:
+			# 小鼓手（谜题关）：变出一枚莲蓬落在挑的格子上，连击先清零——技能是一笔交易：拿连击换莲蓬。
+			# 连击高的时候放就亏（清掉的比拿回来的多），什么时候换划算，是谜题。
+			# 生成关、对战里不走这儿（那边照旧直接加连击）
 			var fish := FISH.instantiate() as Fish
 			add_child(fish)
 			tile.object = fish
 			fish.global_position = tile.global_position
 			fish.load_resource(ch.spawned_upgrades[0])
+			combo = 0.0
+			combo_control.set_combo(combo)
+			update_tiles_color()
 			popup("变出一枚莲蓬")
 		CharacterResource.ActiveEffect.SpawnUpgrade:
 			var fish := FISH.instantiate() as Fish

@@ -58,7 +58,7 @@ var skill_limit := -1                 # 这一关最多放几次；-1 不限
 
 const SKILL_NONE := 0
 const SKILL_LIGHT := 1                # 守夜人：点灯——够得着的空格上多两盏灯（玩家挑格子）
-const SKILL_LOTUS := 2                # 小鼓手：变出一枚莲蓬，落在够得着的空格上（玩家挑格子）
+const SKILL_LOTUS := 2                # 小鼓手：连击清零，变出一枚莲蓬落在够得着的空格上（玩家挑格子），拿了 +3
 const SKILL_POLE := 3                 # 船家少年：一篙到底——这一跳想多远多远，连击减半（玩家挑落点）
 const SKILL_NET := 4                  # 渔娘：撒网——河灯朝主角挪一格，挪两回（原地）
 const SKILL_CANE := 5                 # 钓叟：收走离主角最远的两盏灯（原地）
@@ -462,7 +462,11 @@ func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
 				combo = floor(combo / 2.0)                    # 连击减半：起跳前就减（和真游戏一个顺序——落到灯上时先减半再加一）
 				land(to)                                      # 和普通一跳一样落地（收东西、踩空照算），只是距离不限
 			SKILL_LIGHT: things[to] = BoardGen.Thing.LAMP
-			SKILL_LOTUS: things[to] = BoardGen.Thing.LOTUS
+			SKILL_LOTUS:
+				# 小鼓手：连击先清零，再变出莲蓬（拿了 +3）。技能是一笔交易：拿连击换莲蓬，连击高时放就亏。
+				# 和真游戏 _skill_at 里一个规矩
+				things[to] = BoardGen.Thing.LOTUS
+				combo = 0.0
 			SKILL_PEDLAR: things[to] = skill_item
 	else:
 		match skill:

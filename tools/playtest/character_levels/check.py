@@ -125,7 +125,7 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, verbose=True
                 print("%2d 步 放技能→%-8s 离 %5.2f 能落 %5.2f 充能 %d/%d%s" % (i + 1, s[6:], d, reach(), charges, skill_cost, "" if legal else "   ✗ 放不了"))
             if not legal:
                 return False
-            cells[t] = "L"; charges = 0
+            cells[t] = "L"; charges = 0; combo = 0.0      # 小鼓手：连击先清零，再变出莲蓬（拿了 +3）
             continue
         x, y = (int(v) for v in s.split(","))
         t = (x, y)

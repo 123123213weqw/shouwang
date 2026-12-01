@@ -6,6 +6,7 @@
 #   某一档贴的解法走不通时，自动换上那一档自己搜出来的解再量，最多三回。
 #   四档都过退出码才是 0。
 # 服务器：默认 WZU_4080（它有自己的显示和显卡，不用 Xvfb）；换别的设 SW_HOST，并按需设 SW_XVFB 等环境变量
+set -o pipefail                        # 关卡脚本 | setlevel.py：前头的脚本挂了也算失败，不然会拿旧关卡接着量
 cd "$(dirname "$0")/../../.." || exit 1
 HERE=tools/playtest/character_levels
 OUT=builds/character_levels
