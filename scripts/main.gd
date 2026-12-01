@@ -670,7 +670,8 @@ func _end_if_stuck() -> bool:
 ## 技能充满了、放下去马上就跳得上去：不算走不动。
 ## 步数是 0 的时侯，眼前只剩要花步数的空格——守夜人的灯、小鼓手的莲蓬、货郎的道具放在紧挨着的空格上，跳上去不花步，路就接上了。
 ## 只认谜题关里落在玩家挑的格子上的技能（生成关里落点是随机的，保不齐放得到哪儿）。
-## 小鼓手的莲蓬放下去连击清零，只跳得到紧挨着的格子；别人的连击不动，够得着的都行；船家少年一篙到底人跟着飞，哪都行。
+## 小鼓手的莲蓬放下去连击清零，只跳得到紧挨着的格子；别人的连击不动，够得着的都行；船家少年一篙到底人跟着飞，哪都行；
+## 渔娘撒网人不动，可灯会挪过来：挪完有一盏够得着，就不算走不动。
 ## 模拟器 BoardSim._skill_way_out 同一个规矩
 func _skill_way_out() -> bool:
 	if current_level == null or not current_level.puzzle: return false
@@ -682,7 +683,26 @@ func _skill_way_out() -> bool:
 		CharacterResource.ActiveEffect.SpawnFishes: kind = Aim.PLACE
 		CharacterResource.ActiveEffect.SpawnUpgrade: lotus = not ch.spawned_upgrades.is_empty()
 		CharacterResource.ActiveEffect.TemporaryMovementIncrease: return true
-		_: return false                       # 撒网、钓叟收灯：人不动，接不上路
+		CharacterResource.ActiveEffect.AttractFishes:
+			# 渔娘：撒一网，灯朝人挪一格。挪完有一盏落在够得着的格子上（或者挪进网里），路就接上了。
+			# 按 fish.move_toward_grid_position 的规矩离线挪一遍看（差得少先挪那一头，一样多先挪横的；得有格子、能落脚、上面没东西）
+			var here: Tile = character.target_tile
+			if here == null: return false
+			var hp: Vector2i = grid.world_to_grid_position(character.global_position)
+			for tile in grid.get_fish_tiles():
+				var cp: Vector2i = grid.world_to_grid_position(tile.global_position)
+				var d: Vector2i = cp - hp
+				var dir := Vector2i(signi(d.x), signi(d.y))
+				var dirs: Array[Vector2i] = [Vector2i(dir.x, 0), Vector2i(0, dir.y)]
+				if absi(d.x) > absi(d.y): dirs = [Vector2i(0, dir.y), Vector2i(dir.x, 0)]
+				for step in dirs:
+					if step == Vector2i.ZERO: continue
+					var to: Tile = grid.get_tile(cp - step)
+					if to == null or not (to.is_empty() or to == here): continue
+					if to == here or can_jump_to(to): return true
+					break
+			return false
+		_: return false                       # 钓叟收灯：人不动，接不上路
 	var here: Tile = character.target_tile
 	if here == null: return false
 	for tile in aim_candidates(kind):

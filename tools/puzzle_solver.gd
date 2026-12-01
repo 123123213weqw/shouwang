@@ -209,7 +209,7 @@ const CHARACTERS := {
 	"default": {"name": "守夜人", "per": 0.2, "skill": BoardSim.SKILL_LIGHT, "cost": 4},
 	"ikk": {"name": "小鼓手", "per": 0.14, "skill": BoardSim.SKILL_LOTUS, "cost": 5, "tidy": true},
 	"oye": {"name": "船家少年", "per": 0.2, "skill": BoardSim.SKILL_POLE, "cost": 5},
-	"nohz": {"name": "渔娘", "per": 0.2, "skill": BoardSim.SKILL_NET, "cost": 3},
+	"nohz": {"name": "渔娘", "per": 0.2, "skill": BoardSim.SKILL_NET, "cost": 3, "pulls": 1},
 	"paha": {"name": "钓叟", "per": 0.2, "skill": BoardSim.SKILL_CANE, "cost": 3},
 	"YV": {"name": "货郎", "per": 0.2, "skill": BoardSim.SKILL_PEDLAR, "cost": 5, "tidy": true},
 }
@@ -227,6 +227,7 @@ func _apply_character(sim: BoardSim, level: LevelResource) -> void:
 	if sim.skill == BoardSim.SKILL_PEDLAR:
 		if level.pedlar_item == "" or not BoardGen.MAP_THINGS.has(level.pedlar_item): sim.skill = BoardSim.SKILL_NONE
 		else: sim.skill_item = BoardGen.MAP_THINGS[level.pedlar_item]
+	if sim.skill == BoardSim.SKILL_NET: sim.net_pulls = int(_character.get("pulls", 2))     # 渔娘一回挪一格（resources/characters/nohz.tres 的 value）
 
 ## 从 s 往下搜：能不能赢。place_ok 为真时也允许放手里的灯。赢了的话 _line 是解法（依次落地的格子）。
 ## 搜到 cap 个局面还没完就停，capped 为真：这时候的"没赢"不算数

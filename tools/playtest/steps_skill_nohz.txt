@@ -1,0 +1,123 @@
+# 渔娘在谜题关里放技能：撒网不挑格子，按一下就放——每一步离线先算、真游戏里落地以后逐项比对。
+# 走的是渔娘自己的头两张（resources/campaign/nohz/，在游戏里是第 3、4 关）：
+# 第 3 关 撒网：一格格跳到灯道到头，按技能（走调试钩子：离线先按同一套规矩挪一遍灯，落地以后比灯落在哪、连击、充能），跳上去收、过水；
+# 第 4 关 落点：先故意踩到 (5,2) 撒——灯挪进够不着的口袋（离线算的也是这样）；重来一回，走到 (6,2) 用真按键（空格）撒，灯落到头顶，收完过关。
+# 撒网的规矩三处一个样（真游戏 main.attract_fishes + fish.move_toward_grid_position、模拟器 BoardSim._pull、本地检查器）：
+# 所有灯朝主角挪一格，横竖差得少先挪、一样多先横着；只能挪到有格子、能落脚、上面没东西的格子，挪到主角脚下就算收了。渔娘一回只挪一回。
+#   SW_OPENING=off SW_BOOT_WAIT=2 SW_HOST=WZU_V100 SW_RENDERER=gl SW_AUDIO=Dummy tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_nohz.txt skill_nohz
+sleep 2
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 3
+call pad_adapter.gd debug_pick_character 3
+sleep 12
+# 渔娘的前两关是共用的生成关（石步、环桥）；它自己的关从第 3 关起
+call pad_adapter.gd debug_state
+call pad_adapter.gd debug_goto_level 3
+sleep 8
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_state
+snap 01_start
+
+# ---------- 第 3 关 撒网：灯道 3 盏，一格格跳，每一步都和离线比 ----------
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+
+# 撒网：网在第 3 盏灯才满。按下去人不挪，木桩 (4,0) 上的灯挪到 (4,1)（横着挪不到 (3,0)，没有格子），连击 3 不动，充能清空
+#（渔娘的技能不挑格子：debug_skill 的那一格只是为了走"离线先算、落地再比"这条路）
+call pad_adapter.gd debug_skill 4 1
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 02_net
+
+# 斜跳 (4,1) 收（连击 4）、斜跳回对岸 (5,2)（连击 5）、(6,2)、进水车
+call pad_adapter.gd debug_puzzle_hop 4 1
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 7 2
+sleep 4
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 03_l1_done
+
+# ---------- 第 4 关 落点：过关以后自己进下一关 ----------
+sleep 10
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 04_l2_start
+# 灯道 3 盏（网在第 3 盏满）
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+# 故意站错：踩一格空地到 (5,2)（离木桩横竖差得一样多，灯先横着挪）再撒——灯挪进口袋 (5,0)，离线算的也是这样
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_skill 5 0
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 05_l2_pocket
+# 灯困在口袋里，这一局过不去了：重来。重载要等灯一件一件落完，多等一会儿
+call pad_adapter.gd debug_goto_level 4
+sleep 14
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+# 真按键：空格按技能。撒网不挑格子，按下去就放：人站在木桩底下 (6,2)，木桩 (6,0) 上的灯竖着挪到 (6,1)
+key Space
+sleep 4
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_puzzle_state
+snap 06_l2_net
+# 跳上去收 (6,1)（离线按真游戏登记的棋盘先算），再收 (7,2)，进水车
+call pad_adapter.gd debug_puzzle_hop 6 1
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 7 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 8 2
+sleep 4
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 07_l2_done

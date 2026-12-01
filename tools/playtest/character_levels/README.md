@@ -45,6 +45,8 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
 模拟器（`board_sim.gd` 的 `use_skill`）、本地检查器（`check.py` 的 `check_skill`）三处一个规矩，改一处要三处一起改。
 锁怎么画见 `ikk_PLAN.md`。货郎的技能（开担）连击不掉，担子里是什么由关卡定（`pedlar_item`），锁和坑见 `YV_PLAN.md`；
 `walk.py` 里 `YV` 是货郎（每点连击 0.2 格、5 盏灯充满、担里是关卡定的那一件）。
+渔娘的技能（撒网）不用挑格子：所有灯朝人挪一格（横竖差得少先挪，一样多先横着），挪到脚下就算收了；一回只挪一回。锁、坑和草稿见 `nohz_PLAN.md`；
+`walk.py` 里 `nohz` 是渔娘（路线里撒网写 `skill`）。真游戏流程 `steps_skill_nohz.txt`（`skill_nohz`）。
 船家少年的技能（一篙到底）距离不限、落地以前连击减半、落在灯上那盏照常充一格，锁和坑见 `oye_PLAN.md`；`walk.py` 里 `oye` 是船家少年
 （`skill:x,y` 是一篙落到那一格）。求解器给它多三条：穷举时一篙只认跳不到的灯（`BoardSim.pole_far`）、量活路只算最近的六盏、试玩者每处只撑最近的两盏。
 
@@ -66,6 +68,7 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
 三格宽的灯荒等于没有）；小鼓手的莲蓬放下去连击先清零，没有这个问题，可它回头在走过的格子上放一枚能借回 3 点——斜跳锁要 3，救得回来。
 
 一条规矩改了要四处一起改：真游戏（`main.gd`）、模拟器（`board_sim.gd`）、本地检查器（`check.py`）、真游戏的镜像局面（`pad_adapter.gd` 的 `_live_sim`、`_skill_of`）。
+真游戏里「放技能」的先后也在这条里：撒网先清充能再撒（挪进网里的灯照常充一格），一篙确认那一下充能就清了、落地那盏照常充；小鼓手、货郎是放完才清（放下去的是道具，不充电）。
 真游戏里还有两条容易漏的规矩，模拟器都有、画关时要记着：**刚离开的格子总能跳回去**（撑过江还能跳回起脚的那格），**水车开了以后收灯不再充能**。
 
 `cycle.sh <关卡名>` 跑完一关，`builds/character_levels/<关卡名>.normal` 里是中等档的完整输出（活路、时机、试玩者、对手）。

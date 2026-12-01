@@ -125,7 +125,7 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
     dash, shields, keep = 0.0, 0, False
     picks = 0                      # 这一回充能还剩几下没点（守夜人两盏、钓叟两盏）
     used_spring = set()
-    pulls = 0                      # 渔娘：一回撒网挪几回（角色自己的数，默认 1）
+    pulls = 1                      # 渔娘：一回撒网挪几回（角色文件里 value = 1；真游戏 main.trigger_active_effect 里挪 int(value) 回）。捞网道具写死两回
 
     def reach():
         return 1.1 + per * min(combo, 10.0)
@@ -194,8 +194,8 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
                     print("%2d 步 撒网%s 充能 %d/%d%s" % (i + 1, "" if legal else "（没写对）", charges, skill_cost, "" if legal else "   ✗ 放不了"))
                 if not legal:
                     return False
+                spend()                               # 先清充能再撒网（真游戏 trigger_active_effect 的顺序）：挪进网里的灯照常充一格
                 do_pull(pulls)
-                spend()
                 continue
             if kind == "cane":
                 if not s.startswith("skill:"):

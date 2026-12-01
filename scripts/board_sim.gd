@@ -55,6 +55,7 @@ var skill_charges := 0                # 现在充了几格
 var skill_item := 0                   # SKILL_PEDLAR：担子里是什么（BoardGen.Thing）。谜题关里由关卡指定，不随机
 var skill_uses := 0                   # 这一局放过几次
 var skill_limit := -1                 # 这一关最多放几次；-1 不限
+var net_pulls := BoardGen.NET_PULLS   # SKILL_NET 一回挪几回：渔娘的技能一回（角色文件里 value = 1），捞网道具两回
 var strict_targets := false            # 求解器量"钥匙必不必需"时开着：小鼓手的莲蓬只认放下去马上跳得到的格子（见 skill_targets）
 var no_return := false                 # 求解器穷举时开着：不往"原来有东西、已经收走了"的格子上落（真人的走法里没有回头踩收过灯的格子）
 var home_things: Dictionary = {}       # 开局时哪些格子上有东西（no_return、strict_targets 用）
@@ -64,7 +65,7 @@ const SKILL_NONE := 0
 const SKILL_LIGHT := 1                # 守夜人：点灯——够得着的空格上多两盏灯（玩家挑格子）
 const SKILL_LOTUS := 2                # 小鼓手：连击清零，变出一枚莲蓬落在够得着的空格上（玩家挑格子），拿了 +3
 const SKILL_POLE := 3                 # 船家少年：一篙到底——这一跳想多远多远，连击减半（玩家挑落点）
-const SKILL_NET := 4                  # 渔娘：撒网——河灯朝主角挪一格，挪两回（原地）
+const SKILL_NET := 4                  # 渔娘：撒网——河灯朝主角挪一格（原地）；一回挪几回见 net_pulls（渔娘一回，捞网道具两回）
 const SKILL_CANE := 5                 # 钓叟：收走离主角最远的两盏灯（原地）
 const SKILL_PEDLAR := 6               # 货郎：开担——skill_item 那件道具落在够得着的空格上（玩家挑格子）
 const SKILL_PICKS_TILE := [SKILL_LIGHT, SKILL_LOTUS, SKILL_POLE, SKILL_PEDLAR]      # 要挑目标格的几个
@@ -240,7 +241,13 @@ func land(t: Vector2i) -> void:
 ## 小鼓手的莲蓬放在紧挨着的空格上，跳上去不花步，路就接上了。和真游戏 main._skill_way_out 一个规矩
 ## 小鼓手的莲蓬放下去连击清零，只算紧挨着的格子；守夜人的灯、货郎的道具连击不减，够得着的都算；一篙到底人跟着飞，哪都行
 func _skill_way_out() -> bool:
-	if not skill_ready() or not skill_picks_tile(): return false
+	if not skill_ready(): return false
+	if skill == SKILL_NET:
+		# 渔娘：撒一网灯朝人挪一格，挪完有灯落在够得着的格子上（或者挪进网里），路就接上了。和真游戏 main._skill_way_out 一个规矩
+		var c := clone()
+		c._pull()
+		return (c.finished and c.won) or (not c.finished and not c.available().is_empty())
+	if not skill_picks_tile(): return false           # 钓叟收灯：人不动，接不上路
 	if skill == SKILL_POLE: return true
 	for t in skill_targets():
 		if skill != SKILL_LOTUS or BoardGen.dist(t, pos) <= BoardGen.reach_of(0.0, 0.0, 0.0, rp) - BoardGen.REACH_MARGIN:
@@ -489,10 +496,13 @@ func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
 	if not skill_ready(): return false
 	if skill_picks_tile():
 		if not skill_targets().has(to): return false
+	# 充能先清、再放，和真游戏一个顺序（撒网：main.trigger_active_effect 先 reset_active_charges 再 attract_fishes；
+	# 一篙：确认那一下充能就没了，人还在飞）。放的时候收进来的灯——挪进网里的、一篙落上去的——照常充一格
+	skill_charges = 0
+	if skill_picks_tile():
 		match skill:
 			SKILL_POLE:
 				combo = floor(combo / 2.0)                    # 连击减半：起跳前就减（和真游戏一个顺序——落到灯上时先减半再加一）
-				skill_charges = 0                             # 充能也是起跳前就清：真游戏里确认那一下充能就没了，落到灯上收到的那盏照常充一格
 				land(to)                                      # 和普通一跳一样落地（收东西、踩空照算），只是距离不限
 			SKILL_LIGHT: things[to] = BoardGen.Thing.LAMP
 			SKILL_LOTUS:
@@ -504,7 +514,7 @@ func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
 	else:
 		match skill:
 			SKILL_NET:
-				for i in BoardGen.NET_PULLS: _pull()
+				for i in net_pulls: _pull()
 			SKILL_CANE:
 				for i in BoardGen.CANE_TAKE:
 					var far := _farthest_lamp()
@@ -519,7 +529,6 @@ func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
 		if not finished and available().is_empty() and not _skill_way_out():
 			finished = true
 			won = false
-	if skill != SKILL_POLE: skill_charges = 0            # 一篙的充能在落地以前已经清了，落地收到的那盏要留着一格
 	skill_uses += 1
 	return true
 
@@ -828,6 +837,7 @@ func clone() -> BoardSim:
 	c.skill_item = skill_item
 	c.skill_uses = skill_uses
 	c.skill_limit = skill_limit
+	c.net_pulls = net_pulls
 	c.strict_targets = strict_targets
 	c.no_return = no_return
 	c.pole_far = pole_far

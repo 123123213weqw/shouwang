@@ -2298,6 +2298,8 @@ func _live_sim(main: Node) -> BoardSim:
 		sim.skill_limit = level.skill_limit
 		if sim.skill == BoardSim.SKILL_PEDLAR:
 			sim.skill_item = BoardGen.MAP_THINGS[level.pedlar_item]      # 货郎：担子里是关卡定的那一件
+		if sim.skill == BoardSim.SKILL_NET:
+			sim.net_pulls = maxi(int(ch.value), 1)                      # 渔娘：一回撒网挪几回（角色文件里的 value）
 	sim.wind = main.wind_dir
 	sim.wind_bonus = main.ruleset.wind_bonus if main.ruleset != null else 0.0
 	sim.wind_penalty = main.ruleset.wind_penalty if main.ruleset != null else 0.0
