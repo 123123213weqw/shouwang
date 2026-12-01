@@ -55,6 +55,9 @@ var skill_charges := 0                # 现在充了几格
 var skill_item := 0                   # SKILL_PEDLAR：担子里是什么（BoardGen.Thing）。谜题关里由关卡指定，不随机
 var skill_uses := 0                   # 这一局放过几次
 var skill_limit := -1                 # 这一关最多放几次；-1 不限
+var strict_targets := false            # 求解器量"钥匙必不必需"时开着：小鼓手的莲蓬只认放下去马上跳得到的格子（见 skill_targets）
+var no_return := false                 # 求解器穷举时开着：不往"原来有东西、已经收走了"的格子上落（真人的走法里没有回头踩收过灯的格子）
+var home_things: Dictionary = {}       # 开局时哪些格子上有东西（no_return、strict_targets 用）
 
 const SKILL_NONE := 0
 const SKILL_LIGHT := 1                # 守夜人：点灯——够得着的空格上多两盏灯（玩家挑格子）
@@ -183,6 +186,7 @@ func available() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for c in cells:
 		if c == pos or not landable(c): continue
+		if no_return and home_things.has(c) and not things.has(c): continue   # 穷举用的：收走东西的格子不回头
 		if c == portal and not portal_open(): continue
 		# 刚离开的格子总是能跳回去（游戏里也是）：逆风的时侯靠它才不至于被困住
 		if c != back and not can_reach(pos, c): continue
@@ -463,6 +467,12 @@ func skill_targets() -> Array[Vector2i]:
 		if skill == SKILL_POLE:
 			out.append(c)
 		elif not things.has(c) and c != portal and BoardGen.dist(c, pos) <= reach() - BoardGen.REACH_MARGIN:
+			# 小鼓手的莲蓬放下去连击清零，只跳得到紧挨着的那几格。放在两格外的空格上，往后一般也够不着，只会让搜索的局面
+			# 成倍地多。真游戏里照旧随便放（那是玩家的事）；求解器开着 strict_targets 时只算马上跳得到的
+			if strict_targets and skill == SKILL_LOTUS:
+				if home_things.has(c): continue          # 只放在原本就是空格的格子上（回头在走过的格子上放一枚借连击的，不算）
+				var after := BoardGen.wind_reach(BoardGen.reach_of(0.0, 0.0, 0.0, rp), Vector2(c - pos), Vector2(wind), wind_bonus, wind_penalty, wind_floor)
+				if BoardGen.dist(c, pos) > after - BoardGen.REACH_MARGIN: continue
 			out.append(c)
 	return out
 
@@ -754,10 +764,15 @@ func follow(route: Array, limit: int = 500) -> Dictionary:
 ## 走过两遍的格子。哪一步落不到（够不着、花不起步数）就是没过，stuck_at 记那一格。返回和 run() 一样的结果
 ## 照着解法走一遍。line 是依次落地的格子；skill_at 是其中哪几步（第几项，从 0 数）是放技能——
 ## 挑格子的技能落在那一项的格子上，撒网、钓竿是原地放（那一项就是主角当时站的格子）。不给 skill_at 就是普通地跳
+var trace := false                    # 排查用：replay 每一步打印一步（求解器 rtrace=1）
+
 func replay(line: Array, limit: int = 500, skill_at: Array = []) -> Dictionary:
 	for i in line.size():
 		var t: Vector2i = line[i]
 		if finished or steps >= limit: break
+		if trace:
+			print("      重放第 %d 步 %s：人在 %s，连击 %.0f，步数 %d，盾 %d，能跳 %.2f，能落 %s" % [i, str(t), str(pos), combo, moves, shields,
+				reach(), str(available())])
 		if skill_at.has(i):
 			if not use_skill(t):
 				finished = true
@@ -805,6 +820,9 @@ func clone() -> BoardSim:
 	c.skill_item = skill_item
 	c.skill_uses = skill_uses
 	c.skill_limit = skill_limit
+	c.strict_targets = strict_targets
+	c.no_return = no_return
+	c.home_things = home_things
 	c.shields = shields
 	c.keep_combo = keep_combo
 	c.moves = moves

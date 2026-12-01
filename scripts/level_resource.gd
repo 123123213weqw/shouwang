@@ -57,16 +57,28 @@ func twist(id: String) -> LevelTwist:
 ## 每个角色可以有一套自己的关卡：resources/campaign/<角色 id>/（角色 id 就是角色资源的文件名，见 CharacterResource.id）。
 ## for_character 给了、而且那个目录里有文件，就读那一套；不然读 resources/campaign/ 本身（谁都能玩的那一套）。
 ## 这样求解器、测试和游戏读到的是同一套
+## 巡夜的关卡：共用目录（resources/campaign/）里的；这个角色有自己的一套（resources/campaign/<角色 id>/）就读那一套。
+## 共用目录里生成出来的关（第 1、2 关，按角色自己的参数摆棋）谁都能玩，留在头里；画出来的谜题关各用各的——
+## 所以有自己一套的角色是"共用的生成关 + 自己目录里的关"，关数和守夜人的一样
 static func load_campaign(for_character: String = "") -> Array[LevelResource]:
 	var base := "res://resources/campaign"
-	var dir_path := base
-	if for_character != "" and DirAccess.dir_exists_absolute(base + "/" + for_character):
-		var own := DirAccess.open(base + "/" + for_character)
-		if own != null:
-			for f in own.get_files():
-				if f.ends_with(".tres") or f.ends_with(".tres.remap"):
-					dir_path = base + "/" + for_character
-					break
+	var out := _load_dir(base)
+	if for_character == "":
+		return out
+	var own_dir := base + "/" + for_character
+	if not DirAccess.dir_exists_absolute(own_dir):
+		return out
+	var own := _load_dir(own_dir)
+	if own.is_empty():
+		return out
+	var mixed: Array[LevelResource] = []
+	for res in out:
+		if not res.puzzle: mixed.append(res)            # 生成出来的关（不是谜题关）共用
+	mixed.append_array(own)
+	return mixed
+
+## 一个目录里的关卡资源，按文件名排好
+static func _load_dir(dir_path: String) -> Array[LevelResource]:
 	var dir := DirAccess.open(dir_path)
 	if dir == null: return []
 	var names: Array[String] = []
@@ -74,9 +86,18 @@ static func load_campaign(for_character: String = "") -> Array[LevelResource]:
 		# 导出包里文字资源改存成二进制的，文件名后面多一个 .remap
 		if f.ends_with(".tres") or f.ends_with(".tres.remap"):
 			names.append(f.trim_suffix(".remap"))
-	names.sort()
+	# 按序号排，不按字符串排：字符串排的话 ikk_10 会排到 ikk_2 前面
+	names.sort_custom(func(a: String, b: String) -> bool: return _order_key(a) < _order_key(b))
 	var out: Array[LevelResource] = []
 	for f in names:
 		var res := load(dir_path + "/" + f) as LevelResource
 		if res != null and not res.map.is_empty(): out.append(res)
 	return out
+
+## 文件名里的序号补成四位数（ikk_9.tres → ikk_0009.tres），好按先后排。名字里没有数字的原样返回
+static func _order_key(name: String) -> String:
+	var re := RegEx.new()
+	re.compile("^(.*_)(\\d+)((?:\\.tres)?)$")
+	var m := re.search(name)
+	if m == null: return name
+	return "%s%04d%s" % [m.get_string(1), int(m.get_string(2)), m.get_string(3)]

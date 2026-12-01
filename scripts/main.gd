@@ -56,6 +56,7 @@ var free_moves := false               # 跳格子不花步数。对战里有的�
 enum Aim { NONE, PLACE, COLLECT, SKILL }
 var aiming := Aim.NONE
 var aim_left := 0                    # 还要选几格
+var aim_total := 0                   # 这一次一共要选几格（取消的时侯看选没选过）
 var aim_list: Array = []             # 现在能选的格子
 var aim_index := 0                   # 当前选中的是第几个
 var _aim_mouse_target: Tile          # 已经点过一次、等鼠标确认的格子
@@ -1443,6 +1444,7 @@ func begin_aim(kind: Aim, count: int) -> bool:
 	if aim_list.is_empty(): return false
 	aiming = kind
 	aim_left = count
+	aim_total = count
 	aim_index = 0
 	_aim_mouse_target = null
 	_aim_hint()
@@ -1469,11 +1471,12 @@ func aim_confirm() -> void:
 	if aiming == Aim.NONE or aim_list.is_empty(): return
 	aim_pick(aim_list[clampi(aim_index, 0, aim_list.size() - 1)])
 
-## 取消：不消耗充能（选的时候本来就没扣）
+## 取消：一格都没选就不消耗充能（选的时候本来就没扣）。选了一半再取消，选过的那几格已经落地了，
+## 得照"用过了"算——不然点一盏灯就取消、再点一盏再取消，充能永远是满的
 func aim_cancel() -> void:
 	if aiming == Aim.NONE: return
 	popup("取消了")
-	_finish_aim(false)
+	_finish_aim(aim_left < aim_total)
 
 ## 谜题关里技能落在玩家挑的那一格上（见 _puzzle_skill_picks）：
 ##   小鼓手：一枚莲蓬，连击先清零；货郎：担子里那件道具（谜题关里由关卡指定，不随机）；

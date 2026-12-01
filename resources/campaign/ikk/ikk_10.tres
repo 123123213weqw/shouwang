@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="LevelResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_resource.gd" id="1_lr"]
+
+[resource]
+script = ExtResource("1_lr")
+level_name = "紧板"
+chapter = 3
+map = Array[String](["", "", "Sooooo.oooo o..ooooo..oooHooo.o o..oooo.oo", "                                          ooo..oooo.oooo oP"])
+base_color = Color(0.80, 0.20, 0.13, 1)
+fish_before_end_portal = 0
+starting_credits = 6
+puzzle = true
+max_moves_left = 7
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(6, 2), Vector2i(6, 2), Vector2i(7, 2), Vector2i(8, 2), Vector2i(9, 2), Vector2i(10, 2), Vector2i(12, 2), Vector2i(14, 2), Vector2i(15, 2), Vector2i(16, 2), Vector2i(17, 2), Vector2i(18, 2), Vector2i(19, 2), Vector2i(20, 2), Vector2i(21, 2), Vector2i(21, 2), Vector2i(22, 2), Vector2i(23, 2), Vector2i(24, 2), Vector2i(25, 2), Vector2i(26, 2), Vector2i(27, 2), Vector2i(28, 2), Vector2i(30, 2), Vector2i(32, 2), Vector2i(34, 2), Vector2i(35, 2), Vector2i(36, 2), Vector2i(37, 2), Vector2i(38, 2), Vector2i(40, 2), Vector2i(41, 2), Vector2i(42, 3), Vector2i(43, 3), Vector2i(44, 3), Vector2i(46, 3), Vector2i(47, 3), Vector2i(48, 3), Vector2i(49, 3), Vector2i(50, 3), Vector2i(51, 3), Vector2i(51, 3), Vector2i(52, 3), Vector2i(53, 3), Vector2i(54, 3), Vector2i(55, 3), Vector2i(57, 3), Vector2i(58, 3)])
+skill_steps = Array[int]([5, 19, 45])
+for_character = "ikk"
+wind = Vector2i(0, -1)

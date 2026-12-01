@@ -1,6 +1,7 @@
 # 角色关怎么画
 
-每个角色一套自己的官卡（第 3 到 18 关那 16 张谜题）。文件都在这儿：
+每个角色一套自己的官卡（第 3 到 18 关那 16 张谜题；头两关石步、环桥是共用的生成关，`LevelResource.load_campaign` 会把它们接在各角色自己的关前面）。
+`<角色>_<序号>.py` 的序号是这套里的（`ikk_1` 在游戏里是第 3 关），`cycle.sh` 自己换算。文件都在这儿：
 
 | 文件 | 干什么 |
 |---|---|
@@ -10,7 +11,7 @@
 | `check.py` | 本地按规矩走一条路线用的规矩（`check`、`check_skill`） |
 | `walk.py` | 本地走一条路线，不开游戏、不连服务器：`python3 walk.py ikk_1 1,2 2,2 … skill:6,2 …`（放技能写 `skill:x,y`）。走不通退出码是 1。正路、不放技能、放错地方各走一遍 |
 | `setlevel.py` | 把一条换进 `tools/gen_campaign.py`（或按顺序插进去）。标准输入不是一条以这一关名字开头的完整条目就拒收，什么都不改 |
-| `cycle.sh` | 一轮：写进生成器 → 同步 → 找解法 → 四档并行量 → 某档走不通自动换那一档的解。四档都过退出码才是 0 |
+| `cycle.sh` | 一轮：写进生成器 → 同步 → 找解法（中等）→ 四档并行量 → 某档走不通自动换那一档的解。四档都过退出码才是 0。三、四章自动打开试玩者模型 |
 | `checkjson.py` | cycle.sh 用的两个小检查（图的语法、解法文件是否完整） |
 | `<角色>_PLAN.md` | 这一套 16 关的骨架：每关考什么、锁在哪 |
 
@@ -18,7 +19,19 @@
 
 ```bash
 python3 tools/playtest/character_levels/ikk_3.py show                      # 看图画对了没
-bash tools/playtest/character_levels/cycle.sh ikk_3                        # 四档把关
+python3 tools/playtest/character_levels/walk.py ikk_3 1,2 2,2 … skill:6,2 …      # 本地走一遍正路（再走一遍不放技能的、放错地方的）
+bash tools/playtest/character_levels/cycle.sh ikk_3                        # 四档把关（三、四章几分钟到十几分钟）
+```
+
+跑着的时候别改 `cycle.sh`：bash 是边读边执行的，文件一变它就从错位的地方接着读（出过一回莫名的语法错）。
+
+整套画完以后，真游戏里照解法打一遍（机器人会自己按解法里的放技能）：
+
+```bash
+SW_HOST=WZU_4080 SW_XVFB=none SW_DISPLAY=:0 SW_RENDERER=nvidia SW_AUDIO=Dummy SW_CHAR=5 SW_LEVEL_MAP=6,10,14,18 \
+  tools/playtest/agent.sh a7 pbots 3 18        # SW_CHAR 是选人界面上的第几张卡（守夜人 0、小鼓手 5）
+SW_HOST=WZU_4080 SW_XVFB=none SW_DISPLAY=:0 SW_RENDERER=nvidia SW_AUDIO=Dummy SW_OPENING=off SW_BOOT_WAIT=2 \
+  tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_ikk.txt skill_ikk   # 技能的真游戏流程（选目标、取消、步数 0）
 ```
 
 小鼓手的技能（2026-12-01 定）：放莲蓬的那一刻连击清零，拿了回到 3——一笔交易。真游戏（`main.gd` 的 `_skill_at`）、
@@ -36,5 +49,7 @@ bash tools/playtest/character_levels/cycle.sh ikk_3                        # 四
 真游戏里对应的检查：`tools/playtest/steps_skill_ikk.txt`（`a7 drive … skill_ikk`）：按技能 → 选目标 → 确认 / 取消，
 每一步离线先算、落地以后逐项比对；机器人照解法走时解法里的放技能那几项（`skill_steps`）它会自己按；
 步数是 0、鼓是满的时侯不算走不动。注意 `agent.sh` 不带 `SW_HOST` 默认连的是 WZU_V100。
+
+画的时候别忘了：**水车开了以后，简单、中等、困难三档踩空格不扣步、不清连击**（只有非常困难照算）。灯荒、步数锁要放在最后一盏灯前面。
 
 一条规矩改了要四处一起改：真游戏（`main.gd`）、模拟器（`board_sim.gd`）、本地检查器（`check.py`）、真游戏的镜像局面（`pad_adapter.gd` 的 `_live_sim`、`_skill_of`）。

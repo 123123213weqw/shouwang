@@ -107,13 +107,15 @@ export SW_RULESET="${SW_RULESET:-}"          # 临时指定难度（简单 easy 
 export SW_AUTO_PACE="${SW_AUTO_PACE:-}"      # 自动试玩的机器人每走一步等多久（秒），平时 0.4
 export SW_STAGE="${SW_STAGE:-}"              # 游戏里背景的布局：1 长河、2 远岸、3 月下；不写是平时用的「月下」，给 0 是原来那块网纹的水
 export SW_START_LEVEL="${SW_START_LEVEL:-}"  # 试玩：直接从第几关打起（SW_START_LEVEL=13）。这种局不记成绩、不解锁角色
+export SW_CHAR="${SW_CHAR:-0}"              # a7 pbots：选人界面上的第几张卡（守夜人 0、小鼓手 5）。角色自己的关用它
+export SW_LEVEL_MAP="${SW_LEVEL_MAP:-4,8,12,18}"   # a7 pbots：四章各到第几关（角色自己的 16 关是 4,8,12,16）
 export SW_TRANSITION="${SW_TRANSITION:-}"    # 换关过渡的样式：不写是平时用的墨迹晕开（ink）；random 是随机（河灯、石阶、水车、墨迹里每次抽一种）；
                                              # tiles 是原来的石砖墙；别的见 scripts/uis/transitions/。不写存档
 pull() {
 	mkdir -p "$OUT"
 	rsync -a -e "$SSH" --include "${1}_*" --exclude '*' "$HOST:$REMOTE/shots/" "$OUT/" && echo "截图已取回到 ${OUT}（文件名以 ${1}_ 开头）"
 }
-ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION SW_START_LEVEL=$SW_START_LEVEL"
+ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION SW_START_LEVEL=$SW_START_LEVEL SW_CHAR=$SW_CHAR SW_LEVEL_MAP=$SW_LEVEL_MAP"
 BIN="$REMOTE/shouwang.x86_64"
 # 服务器上跑测试的脚本（tools/playtest/*_v100.sh、rc.sh）。以前只在 setup 的时侯传一回，本地改了要再跑一遍 setup 才生效，
 # 忘了的话跑的还是旧的（2026-11-27 改过关流程的脚本就这样跑过一回旧的）。所以现在每回要用之前都先传一遍

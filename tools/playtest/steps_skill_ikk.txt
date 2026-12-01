@@ -1,5 +1,5 @@
 # 小鼓手在谜题关里放技能：按玩家那一套真的走一遍（按技能 → 选目标 → 确认 / 取消），每一步离线先算、真游戏里落地以后逐项比对。
-# 走的是小鼓手自己的头两关（resources/campaign/ikk/）：起势 里一格一格跳、手放技能；慢板 里让机器人照关卡贴的解法走，
+# 走的是小鼓手自己的头两张（resources/campaign/ikk/，在游戏里是第 3、4 关）：起势 里一格一格跳、手放技能；慢板 里让机器人照关卡贴的解法走，
 # 第 3 关 点子：步数踩光以后鼓是满的，不算走不动——莲蓬接上路，一路不花步打完；把鼓放空则真的走不动了。模拟器和真游戏用的必须是同一套规矩（连击清零、充能清空、莲蓬落在那一格上）。
 #   SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_ikk.txt skill_ikk
 sleep 2
@@ -8,12 +8,16 @@ click_btn PlayButton
 sleep 3
 call pad_adapter.gd debug_pick_character 5
 sleep 12
+# 小鼓手的前两关是共用的生成关（石步、环桥）；它自己的关从第 3 关起
+call pad_adapter.gd debug_state
+call pad_adapter.gd debug_goto_level 3
+sleep 8
 call pad_adapter.gd debug_puzzle_check start
 call pad_adapter.gd debug_puzzle_cells
 call pad_adapter.gd debug_state
 snap 01_start
 
-# ---------- 第 1 关 起势：灯道 5 盏，一格格跳，每一步都和离线比 ----------
+# ---------- 第 3 关 起势：灯道 5 盏，一格格跳，每一步都和离线比 ----------
 call pad_adapter.gd debug_puzzle_hop 1 2
 sleep 3
 call pad_adapter.gd debug_puzzle_check match
@@ -65,7 +69,7 @@ call pad_adapter.gd debug_puzzle_state
 call pad_adapter.gd debug_state
 snap 06_l1_done
 
-# ---------- 第 2 关 慢板：过关以后自己进下一关；机器人照解法走 ----------
+# ---------- 第 4 关 慢板：过关以后自己进下一关；机器人照解法走 ----------
 sleep 10
 call pad_adapter.gd debug_puzzle_check start
 call pad_adapter.gd debug_puzzle_state
@@ -96,7 +100,7 @@ call pad_adapter.gd debug_puzzle_state
 call pad_adapter.gd debug_state
 snap 09_l2_done
 
-# ---------- 第 3 关 点子：步数是 0 的时侯鼓是满的，不算走不动 ----------
+# ---------- 第 5 关 点子：步数是 0 的时侯鼓是满的，不算走不动 ----------
 # 来回蹦两下把步数踩光（踩空格一格扣一步），再一路收到灯道末尾：步数 0，眼前只剩要花步数的空地。
 # 以前这时候直接结算（"走不动了"）；现在鼓是满的、莲蓬放在紧挨着的空地上就能接上路，不该结算
 sleep 10
@@ -131,7 +135,7 @@ sleep 1
 call pad_adapter.gd debug_skill_check noway
 snap 11_l3_noway
 # 重来一遍，这回真按：空格 → D → 空格，莲蓬落在空地上，跳过去，后面一路不花步
-call pad_adapter.gd debug_goto_level 3
+call pad_adapter.gd debug_goto_level 5
 sleep 8
 call pad_adapter.gd debug_puzzle_hop 1 2
 sleep 3

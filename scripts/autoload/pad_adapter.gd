@@ -2146,6 +2146,17 @@ func _autoplay_step(delta: float) -> void:
 		# 谜题关照着解法一格一格走（空格、走过的格子也踩）。道具的效果还在演的时侯（捞网）等它演完
 		while _auto_route_i < route.size():
 			var t: Tile = main.tile_at_cell(route[_auto_route_i])
+			if t != null and authored and _is_skill_step(main, _auto_route_i):
+				# 解法里这一项是放技能：真按玩家那一套放（按技能 → 选目标 → 确认）。这一拍只放技能，下一拍接着跳
+				_auto_route_i += 1
+				var why := _use_skill_at(main, t)
+				if why != "":
+					_auto_broken += 1
+					_auto_report.broken = _auto_broken
+					print("AUTOPLAY_BROKEN level %d 解法第 %d 项放技能没放成：%s | 人在 %s，连击 %.0f，步数 %d" % [
+						main.current_level_index + 1, _auto_route_i, why, main.to_cell(main.character.global_position), main.combo, main.moves_left])
+				_auto_wait = _auto_pace
+				return
 			if t != null and (authored or t.object != null):
 				tile = t
 				break

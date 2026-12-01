@@ -1,6 +1,7 @@
 #!/bin/bash
 # 角色关的一轮：写进 tools/gen_campaign.py → 同步 → 求解器找解法 → 四档并行量 → 汇总。
 # 用法（在工程根目录）：bash tools/playtest/character_levels/cycle.sh <关卡名如 ikk_3> [传给求解器的额外参数]
+# 角色自己的第 N 张在游戏里是第 N+2 关（头两关是共用的生成关），这儿自己换算。
 #   关卡画在同目录的 <关卡名>.py 里（它 print 出 gen_campaign.py 里的一条，setlevel.py 负责换进去）。
 #   解法、技能下标、各档的输出都落在 builds/character_levels/（不进仓库）。
 #   某一档贴的解法走不通时，自动换上那一档自己搜出来的解再量，最多三回。
@@ -18,7 +19,9 @@ n="$1"; shift
 f="$HERE/$n.py"
 [ -f "$f" ] || { echo "没有 $f"; exit 1; }
 python3 "$HERE/checkjson.py" --syntax "$f" || { echo "Python 语法错（多半是注释里的引号）"; exit 1; }
-num="${n##*_}"
+num=$(( ${n##*_} + 2 ))                # 角色自己的第 N 张在游戏里是第 N+2 关：头两关（生成出来的）大家共用
+# 三、四章（游戏里第 11 关起）要量试玩者（会放技能的那种，栽几回、玩多久）；一、二章量开头 6 步的活路，试玩者关掉省时间
+if [ "$num" -ge 11 ]; then model=1; else model=0; fi
 who="${n%%_*}"
 rm -f "$OUT/$n".sol "$OUT/$n".sk "$OUT/$n".easy "$OUT/$n".normal "$OUT/$n".hard "$OUT/$n".extreme "$OUT/$n".find
 
@@ -31,7 +34,7 @@ regen ""
 tools/playtest/agent.sh a7 sync >/dev/null 2>&1 || { echo "连不上服务器 $SW_HOST（先跑 a7 setup）"; exit 1; }
 
 # 第一遍：让求解器找解法（中等档）
-tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=normal model=0 char=$who cap=400000 $*" > "$OUT/$n.find" 2>&1
+tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=normal model=$model char=$who cap=3000000 $*" > "$OUT/$n.find" 2>&1
 line=$(grep -a -o 'solution \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^solution //')
 skills=$(grep -a -o 'skill_steps \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^skill_steps //')
 [ -n "$line" ] || { echo "求解器没找到解法："; grep -a "FAIL\|解不出" "$OUT/$n.find" | cut -c1-220 | head -5; exit 1; }
@@ -44,7 +47,7 @@ tools/playtest/agent.sh a7 sync >/dev/null 2>&1
 ok=""
 for round in 1 2 3; do
 	for t in easy normal hard extreme; do
-		( tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=$t model=0 char=$who cap=400000 $*" > "$OUT/$n.$t" 2>&1 ) &
+		( tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=$t model=$model char=$who cap=3000000 $*" > "$OUT/$n.$t" 2>&1 ) &
 	done
 	wait
 	bad=""
@@ -63,7 +66,7 @@ done
 for t in easy normal hard extreme; do
 	case "$t" in easy) name="简单";; normal) name="中等";; hard) name="困难";; extreme) name="非常困难";; esac
 	if grep -q -a "RESULT 谜题把关：通过" "$OUT/$n.$t"; then r="通过"; else r="没过"; fi
-	printf "%-10s %s  %s\n" "$name" "$r" "$(grep -a '时机：\|钥匙：' "$OUT/$n.$t" | head -2 | cut -c1-110 | tr '\n' ' ')"
+	printf "%-10s %s  %s\n" "$name" "$r" "$(grep -a '时机：\|钥匙：\|试玩者：会省事的栽' "$OUT/$n.$t" | cut -c1-400 | tr '\n' ' ' | cut -c1-330)"
 	[ "$r" = 没过 ] && grep -a "FAIL" "$OUT/$n.$t" | cut -c1-230 | sed 's/^/           /'
 done
 [ -n "$ok" ]
