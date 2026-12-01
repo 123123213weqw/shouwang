@@ -1300,8 +1300,9 @@ func debug_twist(action: int, a = 0.0) -> String:
 			main.shadow_clock = maxf(float(str(a)), 0.0)
 			return "OK 影子的时钟拨到第 %.1f 秒" % main.shadow_clock
 		4:
-			# 接着上回往下跳（换了关才从头）：谜题关的解法里有空格、走过的格子，从头跳会踩成一串空格
-			if _route_level != main.current_level_index:
+			# 接着上回往下跳（这一关重新载入才从头：换了关，或者 debug_goto_level 把同一关重来了一遍）：谜题关的解法里有空格、走过的格子，从头跳会踩成一串空格
+			if _hop_serial != main.level_serial:
+				_hop_serial = main.level_serial
 				_route_level = main.current_level_index
 				_hop_route_i = 0
 			_hop_more(main, maxi(int(float(str(a))), 1))
@@ -1311,6 +1312,7 @@ func debug_twist(action: int, a = 0.0) -> String:
 ## 主角照着摆好的路线真的跳几步（落了地再跳下一步，跳到跳不到为止）：追影的脚印一格一格多出来。
 ## 遥控那一套不等函数跑完，所以不能在这儿等（await）：每落一回地由主角的 moved 信号接着跳下一步
 var _hop_route_i := 0                 # 跳到路线上第几格了
+var _hop_serial := -1                 # 上回跳的是哪一回载入的关（level_serial）：重新载入就从路线头一格重跳
 
 ## 这一关让机器人照着走的格子：生成的关是摆出来的路线（只踩有东西的格子），谜题关是关卡里贴的解法
 ## （LevelResource.solution，一格都不跳过：里面有故意踩的空格、回头的路）
@@ -2462,8 +2464,9 @@ func debug_skill_check(stage: String, expect = "") -> String:
 			# 船家少年：一篙到底人跟着飞。查落在哪一格、落地以后的连击、充能
 			var p := expect.split(",")
 			if main.aiming != Main.Aim.NONE: bad.append("放完了还停在选目标上")
-			var here: Vector2i = main.to_cell(main.character.global_position)
-			if here.x != int(p[0]) or here.y != int(p[1]): bad.append("人该落在 (%s,%s)，在 (%d,%d)" % [p[0], p[1], here.x, here.y])
+			# 人站在哪一格：看脚底下那一块（跳到半路 global_position 还在两格之间）；坐标是字符画的，不是棋盘的
+			var here: Vector2i = main.to_cell(main.character.target_tile.global_position)
+			if _pz_name(main, here) != "(%s,%s)" % [p[0], p[1]]: bad.append("人该落在 (%s,%s)，在 %s" % [p[0], p[1], _pz_name(main, here)])
 			if main.combo != float(p[2]): bad.append("落地连击该是 %s，现在 %.0f" % [p[2], main.combo])
 			if cc.charges != int(p[3]): bad.append("放完充能该是 %s，现在 %d" % [p[3], cc.charges])
 			if bad.is_empty(): good.append("一篙落在 (%s,%s)：连击 %.0f，充能 %d/%d" % [p[0], p[1], main.combo, cc.charges, cc.max_charges])

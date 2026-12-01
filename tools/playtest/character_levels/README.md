@@ -38,7 +38,7 @@ SW_CHAR=2 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18         
 SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_oye.txt skill_oye   # 船家少年：一篙落在灯上、落在空格上、步数是 0 篙是满的
 ```
 
-小鼓手、货郎都这么验过（2026-12-01、12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
+小鼓手、货郎、船家少年都这么验过（2026-12-01、12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
 `agent.sh` 同时只能跑一个长的（`pbots`、`drive`）：它每次都往服务器上传一遍脚本，另一个正在跑的会被截断。
 
 小鼓手的技能（2026-12-01 定）：放莲蓬的那一刻连击清零，拿了回到 3——一笔交易。真游戏（`main.gd` 的 `_skill_at`）、
@@ -58,7 +58,8 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
 
 真游戏里对应的检查：`tools/playtest/steps_skill_ikk.txt`（`a7 drive … skill_ikk`）：按技能 → 选目标 → 确认 / 取消，
 每一步离线先算、落地以后逐项比对；机器人照解法走时解法里的放技能那几项（`skill_steps`）它会自己按；
-步数是 0、鼓是满的时侯不算走不动。货郎的是 `steps_skill_YV.txt`（`skill_YV`）。注意 `agent.sh` 不带 `SW_HOST` 默认连的是 WZU_V100。
+步数是 0、鼓是满的时侯不算走不动。货郎的是 `steps_skill_YV.txt`（`skill_YV`），船家少年的是 `steps_skill_oye.txt`（`skill_oye`）。
+真按键放完技能以后没有「离线先算」的那份可比：下一步用 `debug_puzzle_hop` 跳解法里的下一格（它会让路线数跳过刚撑过的那一项），别直接 `debug_twist`。注意 `agent.sh` 不带 `SW_HOST` 默认连的是 WZU_V100。
 
 画的时候别忘了：**水车开了以后，简单、中等、困难三档踩空格不扣步、不清连击**（只有非常困难照算）。灯荒、步数锁要放在最后一盏灯前面。
 **落在空格上的东西是一块落脚点**：踩上去不扣步、连击不掉。货郎的担里随便哪一件放到灯荒里都能保住连击（连击 6 时放得到两格外，

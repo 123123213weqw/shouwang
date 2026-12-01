@@ -1,0 +1,164 @@
+# 船家少年在谜题关里放技能：按玩家那一套真的走一遍（按技能 → 选目标 → 取消 / 确认），每一步离线先算、真游戏里落地以后逐项比对。
+# 走的是船家少年自己的头三张（resources/campaign/oye/，在游戏里是第 3、4、5 关）：
+# 第 3 关 点篙：一格格跳到江边，手放技能（一篙想撑哪一格都行，光标在整张图的格子上挪）；
+# 第 4 关 看落点：先故意撑到对岸岸边的空格上（算踩空：扣一步、连击清零，和离线算的一样），重来一回，用真的按键撑到灯上；
+# 第 5 关 减半：步数踩光以后篙是满的，不算走不动——一篙撑到灯上就接上了路；把篙放空则真的走不动了。
+# 一篙到底人跟着飞：落地以后查落在哪一格、连击减半再落在灯上以后的数、充能清空。模拟器和真游戏用的必须是同一套规矩。
+#   SW_OPENING=off SW_BOOT_WAIT=2 SW_HOST=WZU_V100 SW_RENDERER=gl SW_AUDIO=Dummy tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_oye.txt skill_oye
+sleep 2
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 3
+call pad_adapter.gd debug_pick_character 2
+sleep 12
+# 船家少年的前两关是共用的生成关（石步、环桥）；它自己的关从第 3 关起
+call pad_adapter.gd debug_state
+call pad_adapter.gd debug_goto_level 3
+sleep 8
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_state
+snap 01_start
+
+# ---------- 第 3 关 点篙：灯道 5 盏，一格格跳，每一步都和离线比 ----------
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+
+# 技能：按一下，停在"选目标"上。一篙想撑哪一格都行：除了脚底下 (5,2) 和还没开的水车 (12,2)，画出来的格子都能选——
+# 走过的 (0,2)…(4,2)、对岸两盏 (10,2)(11,2)，共 7 格；光标一开始在 (0,2)（候选是按格子顺序排的）。充能、连击都不动
+call pad_adapter.gd debug_skill -1 0
+sleep 1
+call pad_adapter.gd debug_skill_check aim 7,0,2,5
+snap 02_aim
+# 取消：充能一格不该少
+call pad_adapter.gd debug_skill -1 -2
+sleep 1
+call pad_adapter.gd debug_skill_check cancel
+snap 03_cancel
+
+# 真放：撑到对岸的灯 (10,2)：连击 5 减半是 2，落在灯上 3；充能先清、落地收到这盏灯又充一格（1/5）；人落在 (10,2)
+#（debug_skill 放以前会按离线的规矩算一遍放完的局面，隔几秒用 debug_puzzle_check match 和真游戏比）
+call pad_adapter.gd debug_skill 10 2
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_skill_check pole 10,2,3,1
+snap 04_landed
+
+# 剩下的两步：对岸那盏、水车
+call pad_adapter.gd debug_puzzle_hop 11 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 12 2
+sleep 4
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 05_l1_done
+
+# ---------- 第 4 关 看落点：过关以后自己进下一关；机器人照解法走到江边 ----------
+sleep 10
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 06_l2_start
+call pad_adapter.gd debug_twist 4 5
+sleep 16
+call pad_adapter.gd debug_puzzle_state
+# 故意撑错：对岸头一格 (10,2) 是空格——撑上去算踩空：扣一步、连击清零（离线也算成这样）
+call pad_adapter.gd debug_skill 10 2
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_skill_check pole 10,2,0,0
+snap 07_l2_empty
+# 撑到空格上连击没了，后面的两格跳过不去：重来。重载要等灯一件一件落完，多等一会儿
+call pad_adapter.gd debug_goto_level 4
+sleep 14
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_twist 4 5
+sleep 24
+call pad_adapter.gd debug_puzzle_state
+# 这一处用真的按键：空格按技能 → D 六下（候选 (0,2)(1,2)(2,2)(3,2)(4,2)(10,2)(11,2)(12,2)(13,2)(15,2)，光标从 (0,2) 挪到 (11,2)）→ 空格确认
+key Space
+sleep 1
+call pad_adapter.gd debug_skill_check aim 10,0,2,5
+key D
+key D
+key D
+key D
+key D
+key D
+sleep 1
+call pad_adapter.gd debug_skill_check aim 10,11,2,5
+snap 08_l2_cursor
+key Space
+sleep 4
+#（这一下走的是真按键，不是调试钩子，没有"离线先算"的那份可比；落点、连击、充能由下面这一句查）
+call pad_adapter.gd debug_skill_check pole 11,2,3,1
+snap 08_l2_landed
+# 剩下的 4 项照解法走：对岸第二盏（跳以前离线先算，落地比一比；它让路线数跳过刚撑过的那一项）、第三盏、两格跳过汊口、水车
+call pad_adapter.gd debug_puzzle_hop 12 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_twist 4 3
+sleep 14
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 09_l2_done
+
+# ---------- 第 5 关 减半：步数是 0 的时侯篙是满的，不算走不动 ----------
+# 灯道 5 盏收满（篙满、连击 5），在灯荒头一格和刚离开的灯之间来回蹦两下把步数踩光（两格都是空格，踩一下扣一步）：
+# 步数 0，眼前只剩要花步数的空格。以前这时候直接结算（"走不动了"）；现在篙是满的、一篙撑到灯上就接上了路，不该结算
+sleep 10
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+sleep 2
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_skill_check stuck 4,0
+snap 10_l3_moves0
+# 反过来：把篙放空，这就真的走不动了，要结算
+call pad_adapter.gd debug_charge 0
+sleep 1
+call pad_adapter.gd debug_skill_check noway
+snap 11_l3_noway
+# 重来一遍，照解法走到底（16 项）：灯荒用腿走，从 (10,2) 撑过江，后面一路不花步
+call pad_adapter.gd debug_goto_level 5
+sleep 14
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_twist 4 16
+sleep 38
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 12_l3_done
