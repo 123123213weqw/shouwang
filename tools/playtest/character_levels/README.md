@@ -38,7 +38,8 @@ SW_CHAR=2 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18         
 SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_oye.txt skill_oye   # 船家少年：一篙落在灯上、落在空格上、步数是 0 篙是满的
 ```
 
-小鼓手、货郎、船家少年都这么验过（2026-12-01、12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
+小鼓手、货郎、船家少年都这么验过，渔娘验到第 10 关（2026-12-01、12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
+船家少年是选人界面上的第 3 张卡（`SW_CHAR=2`），渔娘是第 4 张（`SW_CHAR=3`）。
 `agent.sh` 同时只能跑一个长的（`pbots`、`drive`）：它每次都往服务器上传一遍脚本，另一个正在跑的会被截断。
 
 小鼓手的技能（2026-12-01 定）：放莲蓬的那一刻连击清零，拿了回到 3——一笔交易。真游戏（`main.gd` 的 `_skill_at`）、
