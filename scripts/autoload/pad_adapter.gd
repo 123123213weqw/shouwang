@@ -1301,7 +1301,7 @@ func debug_music() -> String:
 ## 差过 0.02 秒就不算（旧的那几套长短都不一样）；没装的、空的、名字不认识的，都报没过。每个播放器报它装了几条、各多长。
 ##   call pad_adapter.gd debug_sfx
 const SFX_LENGTHS := {"Button_Click": 0.17, "Button_Hover A": 0.13, "Button_Hover B": 0.18, "Jump_Launch": 0.24, "Jump_Land": 0.24,
-		"Fish_Spawn Layer A": 0.8, "Fish_Land": 0.55, "Fish_Loot": 0.7, "Upgrade_Loot ST": 1.9, "Portal_Loot ST": 2.6}
+		"Fish_Spawn Layer A": 0.8, "Fish_Land": 0.55, "Fish_Loot": 0.45, "Upgrade_Loot ST": 1.9, "Portal_Loot ST": 2.6}
 const SFX_NAMES := ["Button_Hover A", "Button_Hover B", "Button_Click", "Fish_Spawn Layer A", "Jump_Launch", "Jump_Land", "Fish_Land",
 		"Fish_Loot", "Upgrade_Loot ST", "Portal_Loot ST"]        # 文件名的开头。长的排前面，免得"Button_Hover A"被别的先对上
 
