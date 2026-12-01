@@ -209,7 +209,7 @@ const CHARACTERS := {
 	"oye": {"name": "船家少年", "per": 0.2, "skill": BoardSim.SKILL_POLE, "cost": 5},
 	"nohz": {"name": "渔娘", "per": 0.2, "skill": BoardSim.SKILL_NET, "cost": 3},
 	"paha": {"name": "钓叟", "per": 0.2, "skill": BoardSim.SKILL_CANE, "cost": 3},
-	"YV": {"name": "货郎", "per": 0.2, "skill": BoardSim.SKILL_PEDLAR, "cost": 5},
+	"YV": {"name": "货郎", "per": 0.2, "skill": BoardSim.SKILL_PEDLAR, "cost": 5, "tidy": true},
 }
 var _character: Dictionary = {}      # 现在扮演的角色（CHARACTERS 里的一条）；空的是守夜人、不放技能
 
