@@ -25,9 +25,13 @@ if starts:
     a = starts[0]
     while a > 0 and lines[a - 1].startswith("    #"):
         a -= 1
+    # 到下一条目的第一行（或者列表结尾）为止；下一条目上面紧挨着的注释是它的，不能一起换掉
+    #（条目之间没有空行的时侯出过：换第 14 关，把第 15 关的注释吃掉了）
     b = starts[0] + 1
     while b < len(lines) and not lines[b].startswith("    (") and lines[b].strip() != "]":
         b += 1
+    while b > starts[0] + 1 and lines[b - 1].startswith("    #"):
+        b -= 1
     # 条目和下一条目之间的空行留给下一条目
     while b > starts[0] + 1 and lines[b - 1].strip() == "":
         b -= 1

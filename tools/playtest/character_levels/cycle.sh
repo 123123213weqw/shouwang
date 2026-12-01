@@ -35,6 +35,7 @@ rm -f "$OUT/$n".sol "$OUT/$n".sk "$OUT/$n".easy "$OUT/$n".normal "$OUT/$n".hard 
 regen() {
 	python3 "$f" "$1" | python3 "$HERE/setlevel.py" "$n" >/dev/null || { echo "写关卡失败"; exit 1; }
 	python3 tools/gen_campaign.py . >/dev/null 2>&1 || { echo "生成关卡文件失败"; exit 1; }
+	chk=$(python3 "$HERE/checkjson.py" --all) || { echo "$chk" | head -6; echo "有的关卡脚本和生成器里的条目对不上（多半是改脚本时多删了一行）"; exit 1; }
 }
 regen ""
 tools/playtest/agent.sh a7 sync >/dev/null 2>&1 || { echo "连不上服务器 $SW_HOST（先跑 a7 setup）"; exit 1; }

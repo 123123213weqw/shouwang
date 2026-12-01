@@ -290,6 +290,11 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
             if verbose: print("      钓竿收走 %s" % ["%d,%d" % c for c in far])
         elif ch == "N":                                 # 捞网：所有的灯朝主角挪两回，一回一格
             do_pull(2)
+        elif ch == "W":                                 # 水车：卷走身边两格以内的灯（木桩上的也算），一盏一盏都算收了
+            near = sorted([c for c in lamps if math.hypot(c[0] - x, c[1] - y) <= 2.01], key=lambda c: (math.hypot(c[0] - x, c[1] - y), c[1], c[0]))
+            for c in near:
+                collect(c)
+            if verbose: print("      水车卷走 %s" % ["%d,%d" % c for c in near])
         elif ch == "C":                                 # 铜钱：身边两格以内的空障碍让开
             for c in list(cells):
                 if cells[c] == "x" and math.hypot(c[0] - x, c[1] - y) <= 2.01:
