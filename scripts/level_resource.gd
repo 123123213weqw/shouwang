@@ -52,12 +52,24 @@ func twist(id: String) -> LevelTwist:
 @export var lanes: Array[Vector2i] = []
 @export var lanes_by_column := false
 
-## 巡夜的关卡：resources/campaign/ 里的每一个文件，按文件名排（c1_1、c1_2……c4_6，所以是章节、关数的顺序；一章别超过 9 关）。
+## 巡夜的关卡：一个目录里的每一个文件，按文件名排（c1_1、c1_2……c4_6，所以是章节、关数的顺序；一章别超过 9 关）。
 ## 一个都读不到返回空数组（调用的人留着场景里摆的那个列表当后备）
-static func load_campaign() -> Array[LevelResource]:
-	var names: Array[String] = []
-	var dir := DirAccess.open("res://resources/campaign")
+## 每个角色可以有一套自己的关卡：resources/campaign/<角色 id>/（角色 id 就是角色资源的文件名，见 CharacterResource.id）。
+## for_character 给了、而且那个目录里有文件，就读那一套；不然读 resources/campaign/ 本身（谁都能玩的那一套）。
+## 这样求解器、测试和游戏读到的是同一套
+static func load_campaign(for_character: String = "") -> Array[LevelResource]:
+	var base := "res://resources/campaign"
+	var dir_path := base
+	if for_character != "" and DirAccess.dir_exists_absolute(base + "/" + for_character):
+		var own := DirAccess.open(base + "/" + for_character)
+		if own != null:
+			for f in own.get_files():
+				if f.ends_with(".tres") or f.ends_with(".tres.remap"):
+					dir_path = base + "/" + for_character
+					break
+	var dir := DirAccess.open(dir_path)
 	if dir == null: return []
+	var names: Array[String] = []
 	for f in dir.get_files():
 		# 导出包里文字资源改存成二进制的，文件名后面多一个 .remap
 		if f.ends_with(".tres") or f.ends_with(".tres.remap"):
@@ -65,6 +77,6 @@ static func load_campaign() -> Array[LevelResource]:
 	names.sort()
 	var out: Array[LevelResource] = []
 	for f in names:
-		var res := load("res://resources/campaign/" + f) as LevelResource
+		var res := load(dir_path + "/" + f) as LevelResource
 		if res != null and not res.map.is_empty(): out.append(res)
 	return out

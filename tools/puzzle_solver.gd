@@ -48,6 +48,7 @@ var _cap := 1500000             # 大关查"拿掉一件还解不解得出"要�
 var _open_cap := 60000
 var _think := 3.0
 var _ascii := false
+var _trace := false              # trace=1：把搜索走到每个局面的样子打出来（排查技能为什么没被用上）
 var _model := true                 # 量不量试玩者要多久（model=0 关掉，设计关卡的时候省时间）
 var _char_name := ""            # 扮演哪个角色（resources/characters/<名字>.tres）：空的是守夜人、不放技能
 var _ex_trace := false             # 把试玩者每一回怎么走的、怎么栽的打出来（extrace=1；设计关卡的时侯看它在哪儿犯错）
@@ -63,13 +64,15 @@ var _states := 0
 var _cap_now := 0
 var _capped := false
 var _line: Array = []            # 搜出来的解法：依次落地的格子
+var _skill_from_end: Array = []  # 解法里哪几步是放技能：记的是"从末尾数第几个"（解法往回拼，这个数不会变；搜完换算成下标）
 var _t_plain := 0.0              # 试玩者（老实人）把量过的关打一遍要多久：秒
 var _t_smart := 0.0              # 试玩者（会省事的）：秒
 var _t_levels := 0               # 量过试玩者的关数
 
 func _init() -> void:
 	_read_args()
-	_levels = LevelResource.load_campaign()
+	# 扮演哪个角色就读哪个角色那套关卡（resources/campaign/<角色 id>/）；那个角色没有自己的一套，就是谁都能玩的那一套
+	_levels = LevelResource.load_campaign(_char_name)
 	_tiers = _load_rulesets()
 	if _levels.is_empty():
 		print("FAIL 读不到 resources/campaign/ 里的关卡")
@@ -114,6 +117,7 @@ func _read_args() -> void:
 			"opencap": _open_cap = maxi(int(kv[1]), 1000)
 			"think": _think = maxf(float(kv[1]), 0.0)
 			"ascii": _ascii = kv[1] == "1"
+			"trace": _trace = kv[1] == "1"
 			"prune": _prune = kv[1] != "0"
 			"model": _model = kv[1] != "0"
 			"char": _char_name = kv[1]
@@ -212,9 +216,13 @@ func _solve(s: BoardSim, place_ok: bool, cap: int) -> Dictionary:
 	_cap_now = cap
 	_capped = false
 	_line.clear()
+	_skill_from_end.clear()
 	var won := s.won if s.finished else _search(s, place_ok)
 	var line: Array = _line.duplicate()
-	return {"won": won, "line": line, "skills": _skill_steps(s, line) if won else [], "states": _states, "capped": _capped}
+	var skills: Array = []
+	for k in _skill_from_end: skills.append(line.size() - int(k))     # "从末尾数第 k 个" → 下标
+	skills.sort()
+	return {"won": won, "line": line, "skills": skills, "states": _states, "capped": _capped}
 
 func _search(s: BoardSim, place_ok: bool) -> bool:
 	_states += 1
@@ -222,6 +230,10 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 		_capped = true
 		return false
 	if s.finished: return s.won
+	if _trace and _states < 60:
+		print("      [%d] 在 (%d,%d) 连击 %.0f 步 %d 充能 %d/%d%s → 能跳 %s%s" % [_states, s.pos.x, s.pos.y, s.combo, s.moves,
+			s.skill_charges, s.skill_cost, "（充满了）" if s.skill_ready() else "", str(s.available()),
+			"  技能能放 " + str(s.skill_targets()) if s.skill_ready() and s.skill_picks_tile() else ""])
 	var key := _key(s)
 	if _memo.has(key) and int(_memo[key]) >= s.moves: return false      # 同一个局面带着不少于它的步数搜过了，没赢
 	_memo[key] = s.moves
@@ -251,6 +263,27 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 		if _search(c, place_ok):
 			_line.push_front(t)
 			return true
+	# 技能：玩家主动放的，不是走到哪一步自动触发的，所以和跳格子一样是搜索里的一种走法。
+	# 挑格子的技能每种目标各算一种走法；撒网、钓竿原地放。没充满、这一关放够了，就没有这一种走法（往下照常）
+	if s.skill_ready():
+		if _trace: print("      [%d] 试放技能，目标 %s" % [_states, str(s.skill_targets()) if s.skill_picks_tile() else "原地"])
+		# 和跳格子一个记法：递归成功了才把这一步插到解法最前面（解法是从终点往回拼的）。
+		# 挑格子的技能记目标格；撒网、钓竿记放的时候站的那一格
+		if s.skill_picks_tile():
+			for t in s.skill_targets():
+				var c := s.clone()
+				c.use_skill(t)
+				if _search(c, place_ok):
+					_line.push_front(t)
+					_skill_from_end.append(_line.size())      # 这一步是放技能：记下它"从末尾数第几个"
+					return true
+		else:
+			var c := s.clone()
+			c.use_skill()
+			if _search(c, place_ok):
+				_line.push_front(s.pos)
+				_skill_from_end.append(_line.size())
+				return true
 	if place_ok and s.held > 0 and s.moves >= s.hold_cost:
 		for t in av:
 			if s.things.has(t) or t == s.portal or not s.landable(t): continue
@@ -258,22 +291,6 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 			if c.place(t) and _search(c, place_ok):
 				_line.push_front(t)
 				return true
-	# 技能：玩家主动放的，不是走到哪一步自动触发的，所以和跳格子一样是搜索里的一种走法。
-	# 挑格子的技能每种目标各算一种走法；撒网、钓竿原地放。解法里技能步记成 "skill:x,y"（真游戏照着放技能，不跳）
-	if not s.skill_ready(): return false
-	if s.skill_picks_tile():
-		for t in s.skill_targets():
-			var c := s.clone()
-			c.use_skill(t)
-			_line.push_front(t)                      # 解法里只记格子；哪几步是技能，搜完由 _skill_steps 重走一遍算出来
-			if _search(c, place_ok): return true
-			_line.pop_front()
-	else:
-		var c := s.clone()
-		c.use_skill()
-		_line.push_front(s.pos)
-		if _search(c, place_ok): return true
-		_line.pop_front()
 	return false
 
 ## 解法里哪几步是放技能（在 line 里是第几项）。解法是确定的格子序列，从头重走一遍就知道：
@@ -525,12 +542,15 @@ func _ex_why(s: BoardSim) -> String:
 
 ## 死局面：眼前一样东西都够不着，踩着空格一路走也摸不到任何东西（灯、道具、补给格、开了的水车）。
 ## 从这种局面往下不管怎么走都收不到东西，所以搜解法的时侯可以直接剪掉。
-## 这是往宽松里算的（见 _walk_static）：说走不到就是真走不到。更鼓和影子没算：它们只会让局面更糟，不会把死局面变活
+## 这是往宽松里算的（见 _walk_static）：说走不到就是真走不到。更鼓和影子没算：它们只会让局面更糟，不会把死局面变活。
+## 技能算在内：技能充满了就是"手里还握着一样东西"，能放就不算死（撒网、钓竿满了就能放；挑格子的得有格子可放）。
+## 不算的话，"站在缺口前、莲蓬一放就过去"的局面会被当成死的剪掉——技能是钥匙这件事就永远验不出来
 func _dead(s: BoardSim) -> bool:
 	var av := s.available()
 	for t in av:
 		if _substantive(s, t): return false
 	if s.portal_open() and av.has(s.portal): return false
+	if s.skill_ready() and (not s.skill_picks_tile() or not s.skill_targets().is_empty()): return false
 	return _walk_static(s, _targets_of(s), 999).is_empty()
 
 ## 没处可去：走进死路、步数用完，或者眼前一样东西都够不着、踩着空格也走不到（人看得出没戏，不会把步数踩完才认）
@@ -685,7 +705,8 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 		if normal:
 			if _ascii:
 				for l in BoardGen.drawn_ascii(board).split("\n"): print("      | " + l)
-			print("   解法（贴回 tools/gen_campaign.py）：solution %s" % _line_text(line))
+			print("   解法（贴回 tools/gen_campaign.py）：solution %s%s" % [_line_text(line),
+				"  skill_steps %s" % str(res.skills) if not res.skills.is_empty() else ""])
 		# 带着规矩（更鼓、追影、夜巡）走一遍：每步想 think 秒要过得去
 		if rules_now:
 			var again := _sim(level, board, r, wind, budget, _think)

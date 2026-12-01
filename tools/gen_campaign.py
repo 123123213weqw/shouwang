@@ -251,6 +251,14 @@ LEVELS = [
         "                                 L  ooooooo",
         "                                          o",
     ], 0, 6, {"moves": 3, "wind": "西风", "solution": ["0,3", "1,3", "2,3", "3,3", "4,3", "5,3", "6,3", "7,3", "7,2", "8,3", "10,3", "11,3", "12,3", "12,1", "13,3", "18,3", "21,3", "22,3", "23,3", "24,3", "25,3", "26,3", "27,3", "28,3", "29,3", "31,3", "32,3", "33,3", "33,4", "34,3", "36,4", "37,4", "38,4", "39,4", "40,4", "41,4", "42,4", "42,5", "42,2", "43,2"]}),
+    # ======== 小鼓手·鼓点：连击涨得慢（每点 +0.14 格），鼓声里长出莲蓬。每关的锁都要放技能才解得开 ========
+    # ikk_1 起势（教学）：收满 5 盏灯鼓就响了，变出一枚莲蓬。灯道尽头的缺口到岛 2 格，连击 5 只跳 1.8 格，过不去；
+    #   莲蓬放在缺口上（1 格，够得着）→ +3 → 连击 8 → 跳 2.22 格 → 到岛。莲蓬落在别的空格上就浪费了
+    ("ikk_1", "起势", 1, [
+        "",
+        "",
+        "Sooooo. oo P",
+    ], 0, 6, {"moves": 4, "wind": "西风", "for": "ikk", "solution": ["1,2", "2,2", "3,2", "4,2", "5,2", "6,2", "6,2", "8,2", "9,2", "11,2"], "skill_steps": [5]}),
 ]
 
 # 规矩的名字 → 实现它的脚本、要写进文件的参数（按这个顺序）
@@ -367,6 +375,15 @@ def tres(title, chapter, rows, fish, credits, extra):
         if extra.get("solution"):
             pts = ["Vector2i(%d, %d)" % (int(c.split(",")[0]), int(c.split(",")[1])) for c in extra["solution"]]
             lines.append("solution = Array[Vector2i](%s)" % ("[" + ", ".join(pts) + "]"))
+        # 角色关：解法里哪几步是放技能（不是跳）；这一关最多放几次；货郎担子里是什么（字符画里的一个字母）
+        if extra.get("skill_steps"):
+            lines.append("skill_steps = Array[int](%s)" % ("[" + ", ".join(str(int(i)) for i in extra["skill_steps"]) + "]"))
+        if "skill_limit" in extra:
+            lines.append("skill_limit = %d" % int(extra["skill_limit"]))
+        if extra.get("pedlar_item"):
+            lines.append('pedlar_item = "%s"' % extra["pedlar_item"])
+        if extra.get("for"):
+            lines.append('for_character = "%s"' % extra["for"])
         if extra.get("wind"):
             if extra["wind"] not in WINDS:
                 raise SystemExit("%s: 不认识的风向 %s（只有 %s）" % (name, extra["wind"], "、".join(WINDS)))
@@ -386,16 +403,23 @@ def json_strings(rows):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
-    out_dir = os.path.join(root, "resources", "campaign")
-    os.makedirs(out_dir, exist_ok=True)
+    base_dir = os.path.join(root, "resources", "campaign")
+    os.makedirs(base_dir, exist_ok=True)
     total = 0
+    written = {}                     # 目录 → 写了几个
     for level in LEVELS:
         name, title, chapter, rows, fish, credits = level[:6]
         extra = level[6] if len(level) > 6 else {}
+        # "for"：这一关是给哪个角色画的（角色资源的文件名）。写进 resources/campaign/<角色>/；
+        # 不写就是谁都能玩的，写进 resources/campaign/ 本身
+        who = extra.get("for", "")
+        out_dir = os.path.join(base_dir, who) if who else base_dir
+        os.makedirs(out_dir, exist_ok=True)
         kinds = validate(name, rows, extra.get("lanes", []), extra.get("forced_start", False), any(ch in DRAWN for r in rows for ch in r))
         total += 1
         with open(os.path.join(out_dir, name + ".tres"), "w", encoding="utf-8", newline="\n") as f:
             f.write(tres(title, chapter, rows, fish, credits, extra))
+        written[os.path.relpath(out_dir, root)] = written.get(os.path.relpath(out_dir, root), 0) + 1
         rules = "".join(sorted(twist for twist_dict in extra.get("twists", []) for twist in twist_dict))
         more = ""
         if extra.get("twists"):
@@ -413,7 +437,7 @@ def main():
             name, title, chapter, len(rows), max(len(r) for r in rows),
             kinds["."] + kinds["S"] + kinds["P"] + kinds["c"] + kinds["s"], kinds["c"], kinds["s"], kinds["x"],
             kinds["灯"] if puzzle else fish, credits, more))
-    print("校验通过并写出 %d 个关卡文件到 %s" % (total, os.path.relpath(out_dir, root)))
+    print("校验通过并写出 %d 个关卡文件：%s" % (total, "，".join("%s %d 个" % (d, n) for d, n in sorted(written.items()))))
 
 
 if __name__ == "__main__":
