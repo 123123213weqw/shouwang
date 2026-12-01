@@ -29,14 +29,20 @@ bash tools/playtest/character_levels/cycle.sh ikk_3                        # 四
 
 ```bash
 SW_HOST=WZU_4080 SW_XVFB=none SW_DISPLAY=:0 SW_RENDERER=nvidia SW_AUDIO=Dummy SW_CHAR=5 SW_LEVEL_MAP=6,10,14,18 \
-  tools/playtest/agent.sh a7 pbots 3 18        # SW_CHAR 是选人界面上的第几张卡（守夜人 0、小鼓手 5）
+  tools/playtest/agent.sh a7 pbots 3 18        # SW_CHAR 是选人界面上的第几张卡（守夜人 0、货郎 4、小鼓手 5）；SW_LEVEL_MAP 是四章各到第几关
 SW_HOST=WZU_4080 SW_XVFB=none SW_DISPLAY=:0 SW_RENDERER=nvidia SW_AUDIO=Dummy SW_OPENING=off SW_BOOT_WAIT=2 \
   tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_ikk.txt skill_ikk   # 技能的真游戏流程（选目标、取消、步数 0）
+SW_CHAR=4 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18          # 货郎的那一套
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_YV.txt skill_YV   # 货郎：担里的东西落在缺口上、放在脚底下
 ```
+
+两套都这么验过（小鼓手 2026-12-01，货郎 2026-12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
+`agent.sh` 同时只能跑一个长的（`pbots`、`drive`）：它每次都往服务器上传一遍脚本，另一个正在跑的会被截断。
 
 小鼓手的技能（2026-12-01 定）：放莲蓬的那一刻连击清零，拿了回到 3——一笔交易。真游戏（`main.gd` 的 `_skill_at`）、
 模拟器（`board_sim.gd` 的 `use_skill`）、本地检查器（`check.py` 的 `check_skill`）三处一个规矩，改一处要三处一起改。
-锁怎么画见 `ikk_PLAN.md`。
+锁怎么画见 `ikk_PLAN.md`。货郎的技能（开担）连击不掉，担子里是什么由关卡定（`pedlar_item`），锁和坑见 `YV_PLAN.md`；
+`walk.py` 里 `YV` 是货郎（每点连击 0.2 格、5 盏灯充满、担里是关卡定的那一件）。
 
 服务器默认 WZU_4080（有自己的显示和显卡）。第一次用先 `tools/playtest/agent.sh a7 setup` 和 `import`。
 
@@ -48,8 +54,10 @@ SW_HOST=WZU_4080 SW_XVFB=none SW_DISPLAY=:0 SW_RENDERER=nvidia SW_AUDIO=Dummy SW
 
 真游戏里对应的检查：`tools/playtest/steps_skill_ikk.txt`（`a7 drive … skill_ikk`）：按技能 → 选目标 → 确认 / 取消，
 每一步离线先算、落地以后逐项比对；机器人照解法走时解法里的放技能那几项（`skill_steps`）它会自己按；
-步数是 0、鼓是满的时侯不算走不动。注意 `agent.sh` 不带 `SW_HOST` 默认连的是 WZU_V100。
+步数是 0、鼓是满的时侯不算走不动。货郎的是 `steps_skill_YV.txt`（`skill_YV`）。注意 `agent.sh` 不带 `SW_HOST` 默认连的是 WZU_V100。
 
 画的时候别忘了：**水车开了以后，简单、中等、困难三档踩空格不扣步、不清连击**（只有非常困难照算）。灯荒、步数锁要放在最后一盏灯前面。
+**落在空格上的东西是一块落脚点**：踩上去不扣步、连击不掉。货郎的担里随便哪一件放到灯荒里都能保住连击（连击 6 时放得到两格外，
+三格宽的灯荒等于没有）；小鼓手的莲蓬放下去连击先清零，没有这个问题，可它回头在走过的格子上放一枚能借回 3 点——斜跳锁要 3，救得回来。
 
 一条规矩改了要四处一起改：真游戏（`main.gd`）、模拟器（`board_sim.gd`）、本地检查器（`check.py`）、真游戏的镜像局面（`pad_adapter.gd` 的 `_live_sim`、`_skill_of`）。

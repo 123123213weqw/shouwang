@@ -1499,7 +1499,9 @@ func _skill_at(tile: Tile) -> void:
 			fish.global_position = tile.global_position
 			fish.load_resource(res)
 			fish.is_upgrade = true
-			if res.effect == ObjectResource.ObjectEffect.GainCombo:
+			# 连击先清零是小鼓手的那笔交易，认角色、不认道具：货郎的担里也有莲蓬的关（开担、回担），他开担连击不掉。
+			# 只认道具的话那两关在真游戏里连击就没了，和模拟器对不上（2026-12-02 真机上照解法走才看出来）
+			if not ch.spawned_upgrades.is_empty():
 				# 小鼓手：连击先清零，再变出莲蓬（拿了 +3）——技能是一笔交易：拿连击换莲蓬。
 				# 连击高的时候放就亏（清掉的比拿回来的多），什么时候换划算，是谜题。模拟器 BoardSim.use_skill 同一个规矩
 				combo = 0.0

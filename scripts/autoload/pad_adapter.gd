@@ -2447,7 +2447,8 @@ func debug_skill_check(stage: String, expect = "") -> String:
 						"空的" if t.object == null else str(_kind_of(t.object))])
 			if main.combo != float(p[2]): bad.append("放完连击该清到 %s，现在 %.0f" % [p[2], main.combo])
 			if cc.charges != int(p[3]): bad.append("放完充能该是 %s，现在 %d" % [p[3], cc.charges])
-			if bad.is_empty(): good.append("莲蓬放到了 (%s,%s)：连击 %.0f，充能 %d/%d" % [p[0], p[1], main.combo, cc.charges, cc.max_charges])
+			if bad.is_empty(): good.append("%s放到了 (%s,%s)：连击 %.0f，充能 %d/%d" % ["莲蓬" if not Game.selected_character.spawned_upgrades.is_empty() else "担里的东西",
+				p[0], p[1], main.combo, cc.charges, cc.max_charges])
 		"stuck":
 			var p := expect.split(",")
 			if main.final_score_control.visible: bad.append("结算面板出来了")
@@ -2457,13 +2458,22 @@ func debug_skill_check(stage: String, expect = "") -> String:
 			if not main._skill_way_out(): bad.append("_skill_way_out 说接不上路")
 			if p.size() > 1 and main.combo != float(p[1]): bad.append("连击该是 %s，现在 %.0f" % [p[1], main.combo])
 			if bad.is_empty(): good.append("步数 0、一块能跳的格子都没有、鼓满着：没结算")
+		"pole":
+			# 船家少年：一篙到底人跟着飞。查落在哪一格、落地以后的连击、充能
+			var p := expect.split(",")
+			if main.aiming != Main.Aim.NONE: bad.append("放完了还停在选目标上")
+			var here: Vector2i = main.to_cell(main.character.global_position)
+			if here.x != int(p[0]) or here.y != int(p[1]): bad.append("人该落在 (%s,%s)，在 (%d,%d)" % [p[0], p[1], here.x, here.y])
+			if main.combo != float(p[2]): bad.append("落地连击该是 %s，现在 %.0f" % [p[2], main.combo])
+			if cc.charges != int(p[3]): bad.append("放完充能该是 %s，现在 %d" % [p[3], cc.charges])
+			if bad.is_empty(): good.append("一篙落在 (%s,%s)：连击 %.0f，充能 %d/%d" % [p[0], p[1], main.combo, cc.charges, cc.max_charges])
 		"noway":
 			if main._skill_way_out(): bad.append("鼓是空的，_skill_way_out 却说接得上路")
 			elif not main._end_if_stuck(): bad.append("走不动了却没结算")
 			elif not main.final_score_control.visible: bad.append("结算了，面板没出来")
 			else: good.append("鼓是空的：走不动了，结算面板出来了")
 		_:
-			bad.append("不认识这一步 %s（aim、cancel、used、stuck、noway）" % stage)
+			bad.append("不认识这一步 %s（aim、cancel、used、pole、stuck、noway）" % stage)
 	if not bad.is_empty(): return "RESULT 技能（%s）：没过，%s" % [stage, "；".join(bad)]
 	return "RESULT 技能（%s）：通过（%s）" % [stage, "；".join(good)]
 

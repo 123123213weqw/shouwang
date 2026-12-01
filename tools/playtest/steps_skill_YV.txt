@@ -1,0 +1,109 @@
+# 货郎在谜题关里放技能：按玩家那一套真的走一遍（按技能 → 选目标 → 确认 / 取消），每一步离线先算、真游戏里落地以后逐项比对。
+# 走的是货郎自己的头两张（resources/campaign/YV/，在游戏里是第 3、4 关）：进货 里一格一格跳、手放技能（担里是斗笠，落在缺口上）；
+# 开担 里让机器人照关卡贴的解法走前 12 项，站在小洲上真按键把莲蓬放在脚底下的空格。
+# 第 3 关 进货：担子在第 5 盏灯才满，连击 3 只放得到紧挨着的空格；放下去连击不掉（货郎的技能不是交易），跳上去拿也不算踩空。
+# 模拟器和真游戏用的必须是同一套规矩（担里是什么、落在哪一格、连击和充能怎么变）。
+#   SW_OPENING=off SW_BOOT_WAIT=2 SW_HOST=WZU_V100 SW_RENDERER=gl SW_AUDIO=Dummy tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_YV.txt skill_YV
+sleep 2
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 3
+call pad_adapter.gd debug_pick_character 4
+sleep 12
+# 货郎的前两关是共用的生成关（石步、环桥）；它自己的关从第 3 关起
+call pad_adapter.gd debug_state
+call pad_adapter.gd debug_goto_level 3
+sleep 8
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_state
+snap 01_start
+
+# ---------- 第 3 关 进货：两盏灯、两格灯荒（扣 2 步、连击清零）、三盏灯到 (7,2)，担子满、连击 3 ----------
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 7 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+
+# 技能：按一下，停在"选目标"上。站在 (7,2) 连击 3，够得着的空格是 (6,2)（刚离开的）和 (8,2)（缺口）：2 格；
+# 光标一开始在 (6,2)（候选是按格子顺序排的），方向键挪到 (8,2)。充能、连击都不动
+call pad_adapter.gd debug_skill -1 0
+sleep 1
+call pad_adapter.gd debug_skill_check aim 2,6,2,3
+snap 02_aim
+# 取消：充能一格不该少
+call pad_adapter.gd debug_skill -1 -2
+sleep 1
+call pad_adapter.gd debug_skill_check cancel
+snap 03_cancel
+
+# 真放：担里的斗笠落在缺口 (8,2) 上，充能清空，连击还是 3，人没动
+call pad_adapter.gd debug_skill 8 2
+sleep 1
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_skill_check used 8,2,3,0
+snap 04_hat
+
+# 跳上去拿：连击还是 3，这一步不扣步
+call pad_adapter.gd debug_puzzle_hop 8 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 05_on_hat
+
+# 剩下的 5 项照解法走：两盏、两格跳过缺口、两盏、水车
+call pad_adapter.gd debug_twist 4 5
+sleep 16
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 06_l1_done
+
+# ---------- 第 4 关 开担：过关以后自己进下一关；机器人照解法走 ----------
+sleep 10
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 07_l2_start
+# 头 12 项：三盏、两格灯荒、五盏（担子在 (8,2) 就满了，一路没有该开的地方）、两格跳上小洲、(13,2)，连击 7
+call pad_adapter.gd debug_twist 4 12
+sleep 40
+call pad_adapter.gd debug_puzzle_state
+# 这一处用真的按键：空格按技能 → D 键挪光标（够得着的空格是 (12,2) 和脚底下的 (13,3)；光标先在 (12,2)）→ 空格确认
+key Space
+sleep 1
+call pad_adapter.gd debug_skill_check aim 2,12,2,7
+key D
+sleep 1
+call pad_adapter.gd debug_skill_check aim 2,13,3,7
+snap 08_l2_cursor
+key Space
+sleep 1
+call pad_adapter.gd debug_skill_check used 13,3,7,0
+snap 08_l2_lotus
+call pad_adapter.gd debug_puzzle_hop 13 3
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+# 剩下的 2 项照解法走：连击 10 三格整跳到 (16,3)，再 (17,3)，进水车
+call pad_adapter.gd debug_twist 4 2
+sleep 10
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 09_l2_done
