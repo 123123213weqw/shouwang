@@ -23,11 +23,14 @@ extends SceneTree
 ## 三、四章是三四段的大关，「开头三步的活路」说明不了难易（头三步多半只有一条道），所以这两章不拿活路把关、只报数；
 ## 改拿试玩者把关：fails_min 至少栽几回、time_min 至少玩多少秒（会省事的那种试玩者，中等档）。
 ## PLAY_MIN 是整条巡夜的要求：把第 3 到 18 关全量量一遍的时侯，试玩者打完这些关的总时间不能少于它（秒）
+## 角色关（给某个角色画的谜题关）另有一条：skill_ways 技能至少有几种放法（按"放的那时已经收了几盏灯"数）。
+## 技能是玩家主动放的，不是走到哪一步自动触发的——只有一种放法就是"走到这儿必须按 A"。
+## 第一章是教学关，先学会"收满了、把东西放在有用的格子上"，一种就够；后面要两种以上
 const CHAPTER := {
-	1: {"alive_min": 0.15, "alive_max": 1.01, "bots": 0, "slack": 1},
-	2: {"alive_min": 0.08, "alive_max": 0.80, "bots": 1, "slack": 2},
-	3: {"alive_min": 0.0, "alive_max": 1.01, "bots": 1, "slack": 1, "fails_min": 3, "time_min": 240},
-	4: {"alive_min": 0.0, "alive_max": 1.01, "bots": 2, "slack": 1, "fails_min": 3, "time_min": 300},
+	1: {"alive_min": 0.15, "alive_max": 1.01, "bots": 0, "slack": 1, "skill_ways": 1},
+	2: {"alive_min": 0.08, "alive_max": 0.80, "bots": 1, "slack": 2, "skill_ways": 2},
+	3: {"alive_min": 0.0, "alive_max": 1.01, "bots": 1, "slack": 1, "fails_min": 3, "time_min": 240, "skill_ways": 2},
+	4: {"alive_min": 0.0, "alive_max": 1.01, "bots": 2, "slack": 1, "fails_min": 3, "time_min": 300, "skill_ways": 2},
 }
 const PLAY_MIN := 3900.0        # 一个小时以上，留十分钟余量
 const THING_NAMES := {
@@ -64,6 +67,8 @@ var _states := 0
 var _cap_now := 0
 var _capped := false
 var _line: Array = []            # 搜出来的解法：依次落地的格子
+var _skill_got_lo := -1              # 量"时机"用的约束：放技能时已经收了几盏灯，不得少于它；-1 不限
+var _skill_got_hi := -1              # 同上，不得多于它；-1 不限
 var _skill_from_end: Array = []  # 解法里哪几步是放技能：记的是"从末尾数第几个"（解法往回拼，这个数不会变；搜完换算成下标）
 var _t_plain := 0.0              # 试玩者（老实人）把量过的关打一遍要多久：秒
 var _t_smart := 0.0              # 试玩者（会省事的）：秒
@@ -265,7 +270,9 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 			return true
 	# 技能：玩家主动放的，不是走到哪一步自动触发的，所以和跳格子一样是搜索里的一种走法。
 	# 挑格子的技能每种目标各算一种走法；撒网、钓竿原地放。没充满、这一关放够了，就没有这一种走法（往下照常）
-	if s.skill_ready():
+	var skill_ok := s.skill_ready() \
+		and (_skill_got_lo < 0 or s.got >= _skill_got_lo) and (_skill_got_hi < 0 or s.got <= _skill_got_hi)
+	if skill_ok:
 		if _trace: print("      [%d] 试放技能，目标 %s" % [_states, str(s.skill_targets()) if s.skill_picks_tile() else "原地"])
 		# 和跳格子一个记法：递归成功了才把这一步插到解法最前面（解法是从终点往回拼的）。
 		# 挑格子的技能记目标格；撒网、钓竿记放的时候站的那一格
@@ -765,6 +772,33 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 		fail(tag + "：这些道具不是必需的，不放手里的灯、拿掉它也过得去：%s" % "、".join(optional))
 	else:
 		print("   钥匙：%d 件都得有（拿掉任何一件就无解）%s" % [items.size(), "，技能也得有（一次都不放就无解）" if checks.size() > items.size() else ""])
+	# 3b. 时机（角色关，中等量）：技能是玩家主动放的，不是走到哪一步自动触发的——
+	#     所以"什么时候放"得不止一种。量法：放技能那时"已经收了几盏灯"从 0 到灯数逐个限定，各搜一遍，数几种能通关。
+	#     只有 1 种 = 第 N 步必须按 A，不算主动；要 2 种以上
+	if normal and not _character.is_empty() and level.for_character == _char_name and level.puzzle:
+		var when: Array = []
+		for k in need + 1:                       # k：放技能那时已经收了几盏灯（k 是循环变量；n 是关号，别撞名）
+			_skill_got_lo = k
+			_skill_got_hi = k
+			var t := _solve(_sim(level, board, r, wind, budget, 0.0), false, _cap)
+			if t.capped:
+				when = []
+				fail(tag + "：限定技能在收了 %d 盏灯时放，搜到上限没算完" % k)
+				break
+			if t.won: when.append(k)
+		_skill_got_lo = -1
+		_skill_got_hi = -1
+		var got_txt: Array[String] = []
+		for k in when: got_txt.append(str(k))
+		var ways := int(ch.skill_ways) if ch.has("skill_ways") else 2
+		if when.size() < ways:
+			fail(tag + "：技能只有 %d 种放法（收了 %s 盏灯时放才过得去），这一章要 %d 种——只有一种就是「走到这儿必须按 A」，不是主动放" % [
+				when.size(), "、".join(got_txt) if not when.is_empty() else "任何数量", ways])
+		elif when.is_empty():
+		# 钥匙必需那一步已经报过"一次都不放也过得去"；到这儿说明放技能反而过不去，也报一声
+			fail(tag + "：放了技能反倒过不去（不限时机时解得出，限定收几盏灯时放就无解），模拟器和搜索对不上")
+		else:
+			print("   时机：技能在收了 %s 盏灯时放都过得去（%d 种）" % ["、".join(got_txt), when.size()])
 	# 4. 对手：按章要求前几台必须输（简单档不要求；带规矩的关也一样要输）
 	var lost: Array[String] = []
 	var won: Array[String] = []
