@@ -1326,6 +1326,23 @@ func _hop_more(main: Node, left: int) -> void:
 	var t: Tile = null
 	while _hop_route_i < route.size():
 		var c: Tile = main.tile_at_cell(route[_hop_route_i])
+		if authored and _is_skill_step(main, _hop_route_i):
+			# 解法里这一项是放技能：真按玩家那一套放（按技能 → 选目标 → 确认）。放完接着走下一项；
+			# 一篙到底那种人跟着飞的，等落了地再走
+			_hop_route_i += 1
+			var from: Tile = main.character.target_tile
+			var why := _use_skill_at(main, c)
+			if why != "":
+				print("ROUTE_STOP 照解法走到第 %d 项放技能没放成：%s" % [_hop_route_i - 1, why])
+				return
+			var next := func() -> void:
+				_hop_more(main, left - 1)
+			if main.character.target_tile != from:        # 一篙到底那种人跟着飞的：等落了地再走（起跳后第一帧 is_jumping 还是假的，看落点变没变）
+				main.character.moved.connect(func() -> void:
+					main.get_tree().process_frame.connect(next, CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
+			else:
+				main.get_tree().process_frame.connect(next, CONNECT_ONE_SHOT)
+			return
 		_hop_route_i += 1
 		if c == null: continue
 		if not authored and c.object == null: continue       # 生成的关：上面东西已经被收走的格子跳过去不踩
@@ -2257,6 +2274,15 @@ func _live_sim(main: Node) -> BoardSim:
 	# 几条规矩：手里的灯、风向、步数上限（蒸笼、食盒加步数不超过它）
 	sim.held = main.held_lamps
 	sim.hold_cost = main.ruleset.hold_cost if main.ruleset != null else 1
+	# 角色：每点连击多跳多远（小鼓手 0.14，别人 0.2）从真游戏的参数里取，别用模型自己的默认值；
+	# 技能：谜题关里落在玩家挑的格子上，是解法的一部分（见 _skill_of）。充能数、这一关能放几回也照真游戏的
+	sim.per_combo = sim.rp.per
+	var ch: CharacterResource = Game.selected_character
+	if level != null and level.puzzle and ch != null:
+		sim.skill = _skill_of(ch, level)
+		sim.skill_cost = maxi(ch.active_cooldown, 1)
+		sim.skill_charges = main.active_control.charges_control.charges
+		sim.skill_limit = level.skill_limit
 	sim.wind = main.wind_dir
 	sim.wind_bonus = main.ruleset.wind_bonus if main.ruleset != null else 0.0
 	sim.wind_penalty = main.ruleset.wind_penalty if main.ruleset != null else 0.0
@@ -2279,6 +2305,149 @@ func _live_sim(main: Node) -> BoardSim:
 		# 自己放下去的灯在游戏里不加连击（handle_loot），模型里也得这样：不然机器人会以为自己收了它连击更高、跳得更远
 		if main._placed.has(t): sim.placed_cells[cell] = true
 	return sim
+
+## 这位角色的技能在 BoardSim 里是哪一种（scripts/board_sim.gd 的 SKILL_*）。小鼓手、货郎都是"开担"（SpawnUpgrade）：
+## 小鼓手的担子里只有莲蓬，货郎的担子里是什么由关卡定（LevelResource.pedlar_item），关卡没定模型里就当没有技能
+func _skill_of(ch: CharacterResource, level: LevelResource) -> int:
+	match ch.active_effect:
+		CharacterResource.ActiveEffect.SpawnFishes: return BoardSim.SKILL_LIGHT
+		CharacterResource.ActiveEffect.TemporaryMovementIncrease: return BoardSim.SKILL_POLE
+		CharacterResource.ActiveEffect.AttractFishes: return BoardSim.SKILL_NET
+		CharacterResource.ActiveEffect.LootFishesForMaxMoves: return BoardSim.SKILL_CANE
+		CharacterResource.ActiveEffect.SpawnUpgrade:
+			# 开担：担子里有东西的是小鼓手（只有莲蓬），空的才是货郎（谜题关里由关卡指定）
+			if not ch.spawned_upgrades.is_empty():
+				return BoardSim.SKILL_LOTUS if ch.spawned_upgrades[0].effect == ObjectResource.ObjectEffect.GainCombo else BoardSim.SKILL_NONE
+			if not BoardGen.MAP_THINGS.has(level.pedlar_item): return BoardSim.SKILL_NONE
+			return BoardSim.SKILL_PEDLAR
+	return BoardSim.SKILL_NONE
+
+## 解法里第 i 项是不是放技能。谜题关的解法里，放技能的那一项记的是目标格（LevelResource.skill_steps 是它们的下标）；
+## 小鼓手、守夜人、货郎放完人没动，下一项才是跳过去；船家少年一篙到底，人就在放的那一刻飞到了目标格
+func _is_skill_step(main: Node, i: int) -> bool:
+	var d: Dictionary = main.current_deal
+	return d.has("authored") and d.has("skill_steps") and d.skill_steps.has(i)
+
+## 真按玩家那一套放技能，落在 t 上：按技能 → 进"选目标" → 光标挪到这一格 → 确认（取消不消耗充能那条另见 debug_skill）。
+## 不挑格子的技能没有目标这一步。放不成返回原因，放成了返回 ""
+func _use_skill_at(main: Node, t: Tile) -> String:
+	if not main.can_use_skill(): return "技能现在放不了（菜单开着，或者新手卡片开着）"
+	if not main.active_control.is_charged: return "技能没充满"
+	main.trigger_active_effect()
+	if main.aiming == Main.Aim.NONE: return ""                   # 不挑格子的技能：按下就放了
+	if t == null or not main.aim_list.has(t):
+		main.aim_cancel()
+		return "这一格不在能选的格子里（能选 %d 格）" % main.aim_list.size()
+	main.aim_index = main.aim_list.find(t)
+	main.update_tiles_color()
+	main.aim_confirm()
+	return ""
+
+## 排查用：在谜题关里放技能，目标写字符画的坐标（和 debug_puzzle_hop 同一套坐标）。
+##   x、y 给 -1：只按一下技能，停在"选目标"上（看光标落在哪、能选几格），不放
+##   x、y 给 -2：按一下技能进"选目标"，再取消（充能不该少）
+## 放以前先按离线的规矩算一遍放完的局面（_pz_predict），隔一秒用 debug_puzzle_check match 和真游戏比
+func debug_skill(x, y) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var level: LevelResource = main.current_level
+	if level == null or not level.puzzle: return "RESULT 技能：这一关不是谜题关"
+	_pz_before = _live_sim(main)
+	_pz_predict = null
+	if int(float(str(x))) == -1 or int(float(str(y))) == -2:
+		main.trigger_active_effect()
+		if int(float(str(y))) == -2:
+			var n: int = main.aim_list.size()
+			main.aim_cancel()
+			return "OK 按了技能又取消：选目标的格子 %d 个，充能 %d/%d，连击 %.0f" % [n, main.active_control.charges_control.charges,
+				main.active_control.charges_control.max_charges, main.combo]
+		if main.aiming == Main.Aim.NONE: return "RESULT 技能：按了没进选目标（技能没充满，或者这一位不挑格子），充能 %d" % main.active_control.charges_control.charges
+		var first: Tile = main.aim_list[main.aim_index]
+		return "OK 进了选目标：能选 %d 格，光标在 %s；充能 %d/%d" % [main.aim_list.size(), _pz_name(main, main.to_cell(first.global_position)),
+			main.active_control.charges_control.charges, main.active_control.charges_control.max_charges]
+	var t: Tile = main.tile_at_cell(_pz_cell(main, int(float(str(x))), int(float(str(y)))))
+	if t == null: return "没有 (%s, %s) 这一格" % [str(x), str(y)]
+	_pz_predict = _live_sim(main)
+	_pz_predict.shadow_pace = 0.0            # 影子和更鼓按真时间走，离线这儿不算
+	_pz_predict.drum = 0.0
+	var cell: Vector2i = main.to_cell(t.global_position)
+	if not _pz_predict.use_skill(cell):
+		_pz_predict = null
+		return "RESULT 技能：离线的规矩算着放不到 (%s, %s)（充能 %d/%d，连击 %.0f）" % [str(x), str(y), _pz_before.skill_charges,
+			_pz_before.skill_cost, _pz_before.combo]
+	var why := _use_skill_at(main, t)
+	if why != "":
+		_pz_predict = null
+		return "RESULT 技能：真游戏里没放成：%s" % why
+	# 解法里下一条就是这一格上的放技能：接着照解法走要从它后面一项起（跳到这一格上那一项还在后头）
+	var line: Array = _follow_line(main)
+	if _route_level != main.current_level_index:
+		_route_level = main.current_level_index
+		_hop_route_i = 0
+	for i in range(_hop_route_i, line.size()):
+		if _is_skill_step(main, i) and main.tile_at_cell(line[i]) == t:
+			_hop_route_i = i + 1
+			break
+	return "OK 技能放到了 (%s, %s)；离线算的放完以后：连击 %.0f，步数 %d，充能 %d，收到 %d/%d 盏" % [str(x), str(y), _pz_predict.combo,
+		_pz_predict.moves, _pz_predict.skill_charges, _pz_predict.got, _pz_predict.need]
+
+## 小鼓手放技能那几步对不对（tools/playtest/steps_skill_ikk.txt）。expect 用逗号隔开：
+##   aim     能选几格,光标在第几格（字符画坐标）,连击    按了技能停在"选目标"上：模式是技能、只选一格、充能和连击都没动
+##   cancel  不用给                                  取消以后：不在选目标上了，充能一格没少
+##   used    第几格,连击,充能                        放完：那一格上是一枚莲蓬，连击清零了，充能空了，人没动
+##   stuck   连击,充能                               步数 0、眼前只有要花步数的空格、鼓是满的：没结算，还能靠莲蓬接上路
+##   noway   不用给                                  鼓是空的：接不上路，这就要结算了
+func debug_skill_check(stage: String, expect = "") -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 技能（%s）：没过，不在游戏里" % stage
+	expect = str(expect)
+	var bad: Array[String] = []
+	var good: Array[String] = []
+	var cc = main.active_control.charges_control
+	match stage:
+		"aim":
+			var p := expect.split(",")
+			if main.aiming != Main.Aim.SKILL: bad.append("该停在选目标上（技能），现在是 %d" % main.aiming)
+			if main.aim_left != 1: bad.append("该只选一格，现在是 %d 格" % main.aim_left)
+			if main.aim_list.size() != int(p[0]): bad.append("能选的格子该是 %s 个，现在是 %d 个" % [p[0], main.aim_list.size()])
+			if not main.aim_list.is_empty() and p.size() > 2:
+				var here: Vector2i = main.to_cell(main.aim_list[main.aim_index].global_position)
+				if _pz_name(main, here) != "(%s,%s)" % [p[1], p[2]]: bad.append("光标该在 (%s,%s)，在 %s" % [p[1], p[2], _pz_name(main, here)])
+			if cc.charges != cc.max_charges: bad.append("选着的时侯充能不该动：现在 %d/%d" % [cc.charges, cc.max_charges])
+			if p.size() > 3 and main.combo != float(p[3]): bad.append("选着的时侯连击不该动：该是 %s，现在 %.0f" % [p[3], main.combo])
+			if bad.is_empty(): good.append("按了技能停在选目标上：能选 %d 格，光标在 (%s,%s)，充能 %d/%d 没动" % [main.aim_list.size(), p[1], p[2], cc.charges, cc.max_charges])
+		"cancel":
+			if main.aiming != Main.Aim.NONE: bad.append("取消了还停在选目标上")
+			if cc.charges != cc.max_charges: bad.append("取消不该消耗充能：现在 %d/%d" % [cc.charges, cc.max_charges])
+			if bad.is_empty(): good.append("取消：充能 %d/%d 一格没少" % [cc.charges, cc.max_charges])
+		"used":
+			var p := expect.split(",")
+			var t: Tile = main.tile_at_cell(_pz_cell(main, int(p[0]), int(p[1])))
+			if main.aiming != Main.Aim.NONE: bad.append("放完了还停在选目标上")
+			if t == null: bad.append("没有 (%s,%s) 这一格" % [p[0], p[1]])
+			elif t.object == null or not (t.object is Fish) or _kind_of(t.object) != BoardGen.Thing.LOTUS:
+				bad.append("(%s,%s) 上该是一枚莲蓬" % [p[0], p[1]])
+			if main.combo != float(p[2]): bad.append("放完连击该清到 %s，现在 %.0f" % [p[2], main.combo])
+			if cc.charges != int(p[3]): bad.append("放完充能该是 %s，现在 %d" % [p[3], cc.charges])
+			if bad.is_empty(): good.append("莲蓬放到了 (%s,%s)：连击 %.0f，充能 %d/%d" % [p[0], p[1], main.combo, cc.charges, cc.max_charges])
+		"stuck":
+			var p := expect.split(",")
+			if main.final_score_control.visible: bad.append("结算面板出来了")
+			if main.moves_left != 0: bad.append("步数该是 0，现在是 %d" % main.moves_left)
+			if main.grid.has_available_tile(): bad.append("该一块能跳的格子都没有（空格都要花步），现在有" )
+			if cc.charges != cc.max_charges: bad.append("鼓该是满的，现在 %d/%d" % [cc.charges, cc.max_charges])
+			if not main._skill_way_out(): bad.append("_skill_way_out 说接不上路")
+			if p.size() > 1 and main.combo != float(p[1]): bad.append("连击该是 %s，现在 %.0f" % [p[1], main.combo])
+			if bad.is_empty(): good.append("步数 0、一块能跳的格子都没有、鼓满着：没结算")
+		"noway":
+			if main._skill_way_out(): bad.append("鼓是空的，_skill_way_out 却说接得上路")
+			elif not main._end_if_stuck(): bad.append("走不动了却没结算")
+			elif not main.final_score_control.visible: bad.append("结算了，面板没出来")
+			else: good.append("鼓是空的：走不动了，结算面板出来了")
+		_:
+			bad.append("不认识这一步 %s（aim、cancel、used、stuck、noway）" % stage)
+	if not bad.is_empty(): return "RESULT 技能（%s）：没过，%s" % [stage, "；".join(bad)]
+	return "RESULT 技能（%s）：通过（%s）" % [stage, "；".join(good)]
 
 func _kind_of(fish: Fish) -> int:
 	if fish.is_fish:
@@ -2331,6 +2500,7 @@ func _pz_name(main: Node, c: Vector2i) -> String:
 func debug_puzzle_cells() -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game"
+	if main.current_level == null or not main.level_ready: return "这一关正在换（棋盘拆了），没什么可看的"
 	var board: Dictionary = main.current_board()
 	var shift: Vector2i = main._map_shift(main.current_level, board)
 	var drawn := BoardGen.parse_map(main.current_level.map)
@@ -2428,6 +2598,7 @@ func debug_puzzle_hop(x: int, y: int) -> String:
 		_route_level = main.current_level_index
 		_hop_route_i = 0
 	for i in range(_hop_route_i, line.size()):
+		if _is_skill_step(main, i): continue                 # 放技能那一项记的也是这一格，可它不是"跳过去"（debug_skill 已经用掉它了）
 		if main.tile_at_cell(line[i]) == t:
 			_hop_route_i = i + 1
 			break
@@ -2473,6 +2644,7 @@ func _pz_match(main: Node) -> Array[String]:
 	if live.shields != _pz_predict.shields: bad.append("盾：真游戏 %d，离线 %d" % [live.shields, _pz_predict.shields])
 	if live.keep_combo != _pz_predict.keep_combo: bad.append("草鞋：真游戏 %s，离线 %s" % ["穿着" if live.keep_combo else "没穿", "穿着" if _pz_predict.keep_combo else "没穿"])
 	if live.got != _pz_predict.got: bad.append("收到：真游戏 %d 盏，离线 %d 盏" % [live.got, _pz_predict.got])
+	if live.skill_charges != _pz_predict.skill_charges: bad.append("技能充能：真游戏 %d，离线 %d" % [live.skill_charges, _pz_predict.skill_charges])
 	for c in _pz_predict.cells:
 		if live.cells.get(c, -99) != _pz_predict.cells[c]:
 			bad.append("格子 %s：真游戏是 %d 号格子，离线是 %d 号" % [_pz_name(main, c), live.cells.get(c, -99), _pz_predict.cells[c]])

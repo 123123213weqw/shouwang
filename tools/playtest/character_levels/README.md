@@ -27,6 +27,14 @@ bash tools/playtest/character_levels/cycle.sh ikk_3                        # 四
 
 服务器默认 WZU_4080（有自己的显示和显卡）。第一次用先 `tools/playtest/agent.sh a7 setup` 和 `import`。
 
-把关（`tools/puzzle_solver.gd`，`a7 puzzles … char=<角色>`）在角色自己的关上多两条：
-**技能必需**（一次都不放就无解）和**放法至少几种**（第一章教学关 1 种，后面 2 种以上——
-技能是玩家主动放的，只有一种放法就是"走到这儿必须按 A"）。
+把关（`tools/puzzle_solver.gd`，`a7 puzzles … char=<角色>`）在角色自己的关上多几条：
+**技能必需**（一次都不放就无解）、**时机至少几种**（第一章教学关 1 种，后面 2 种以上：把"第几次放、放的那时已经收了几盏灯"
+逐个限定各搜一遍，取得最多的那一次。技能是玩家主动放的，每次只有一个时机就是"走到这儿必须按 A"）、
+活路量开头 6 步（鼓要收满 5 盏灯才响，头一道锁多在第 6 步前后；放技能也算一种走法）、试玩者会放技能
+（眼前没东西可拿的时侯，先把莲蓬放在本来要踩的那一格上；放错了回头换一条）。
+
+真游戏里对应的检查：`tools/playtest/steps_skill_ikk.txt`（`a7 drive … skill_ikk`）：按技能 → 选目标 → 确认 / 取消，
+每一步离线先算、落地以后逐项比对；机器人照解法走时解法里的放技能那几项（`skill_steps`）它会自己按；
+步数是 0、鼓是满的时侯不算走不动。注意 `agent.sh` 不带 `SW_HOST` 默认连的是 WZU_V100。
+
+一条规矩改了要四处一起改：真游戏（`main.gd`）、模拟器（`board_sim.gd`）、本地检查器（`check.py`）、真游戏的镜像局面（`pad_adapter.gd` 的 `_live_sim`、`_skill_of`）。

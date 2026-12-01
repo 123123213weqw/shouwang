@@ -651,17 +651,45 @@ func handle_movement():
 	update_moves_left()
 	update_tiles_color()
 
-	# 一步都走不了（步数是 0 的时侯连不花步数的格子都够不着），也没有长回来就能跳的脆格：只能结束。
-	# 有脆格在恢复、而且长回来就跳得动的话等一等就还能走，不算卡死
-	if not grid.has_available_tile() and not _waiting_for_regrow():
-		end_game()
-
-	if not lamps_dealt() and not current_fish_count >= fish_before_end_portal:
-		gain_credits()
+	if not _end_if_stuck():
+		if not lamps_dealt() and not current_fish_count >= fish_before_end_portal:
+			gain_credits()
 
 	if versus != null: versus.after_landing()
 	is_free_move = false
 
+
+## 走不动了就结算（一步都走不了、没有长回来就能跳的脆格、技能也接不上路）。结算了返回 true。
+## 平时在落地的时侯看一眼；放完技能也看一眼（莲蓬放得太远、清零以后跳不到，人就不动窝了）
+func _end_if_stuck() -> bool:
+	if grid.has_available_tile() or _waiting_for_regrow() or _skill_way_out(): return false
+	end_game()
+	return true
+
+## 技能充满了、放下去马上就跳得上去：不算走不动。
+## 步数是 0 的时侯，眼前只剩要花步数的空格——守夜人的灯、小鼓手的莲蓬、货郎的道具放在紧挨着的空格上，跳上去不花步，路就接上了。
+## 只认谜题关里落在玩家挑的格子上的技能（生成关里落点是随机的，保不齐放得到哪儿）。
+## 小鼓手的莲蓬放下去连击清零，只跳得到紧挨着的格子；别人的连击不动，够得着的都行；船家少年一篙到底人跟着飞，哪都行。
+## 模拟器 BoardSim._skill_way_out 同一个规矩
+func _skill_way_out() -> bool:
+	if current_level == null or not current_level.puzzle: return false
+	if active_control == null or not active_control.is_charged: return false
+	var ch := Game.selected_character
+	var kind := Aim.SKILL
+	var lotus := false
+	match ch.active_effect:
+		CharacterResource.ActiveEffect.SpawnFishes: kind = Aim.PLACE
+		CharacterResource.ActiveEffect.SpawnUpgrade: lotus = not ch.spawned_upgrades.is_empty()
+		CharacterResource.ActiveEffect.TemporaryMovementIncrease: return true
+		_: return false                       # 撒网、钓叟收灯：人不动，接不上路
+	var here: Tile = character.target_tile
+	if here == null: return false
+	for tile in aim_candidates(kind):
+		if tile == here: continue
+		if not lotus: return true
+		var d := Vector2(tile.global_position.x - here.global_position.x, tile.global_position.z - here.global_position.z).length() / grid.tile_size.x
+		if d <= 1.05: return true
+	return false
 
 ## 有没有脆格正在长回来、而且长回来就能跳：够得着、花得起这一步。有就还不算卡死，等它长回来。
 ## 步数是 0 的时侯，长回来的空格照样跳不起，不算（2026-11-27 掌机上卡住过：从脆格跳到空格、步数正好用完，
@@ -684,8 +712,7 @@ func _waiting_for_regrow() -> bool:
 func tile_regrown(tile: Tile) -> void:
 	if not is_inside_tree() or not level_ready or final_score_control.visible or character.is_jumping: return
 	update_tiles_color()
-	if not grid.has_available_tile() and not _waiting_for_regrow():
-		end_game()
+	_end_if_stuck()
 
 
 
@@ -1274,7 +1301,9 @@ func _place_authored(level: LevelResource, board: Dictionary) -> bool:
 	var drawn := BoardGen.authored_deal(BoardGen.parse_map(level.map))
 	var shift := _map_shift(level, board)
 	var fallback: ObjectResource = _thing_resources.get(BoardGen.Thing.LAMP)
-	var d := {"route": [], "kinds": [], "lamps": drawn.lamps, "extras": [], "authored": true, "things": {}, "solution": []}
+	# skill_steps：解法里哪几项是放技能（记的是目标格）。真机机器人和测试照着走时要真按一下技能（pad_adapter._use_skill_at）
+	var d := {"route": [], "kinds": [], "lamps": drawn.lamps, "extras": [], "authored": true, "things": {}, "solution": [],
+		"skill_steps": level.skill_steps.duplicate()}
 	for c in drawn.things:
 		d.things[c + shift] = drawn.things[c]
 	for c in level.solution:
@@ -1447,32 +1476,35 @@ func aim_cancel() -> void:
 	_finish_aim(false)
 
 ## 谜题关里技能落在玩家挑的那一格上（见 _puzzle_skill_picks）：
-##   小鼓手：一枚莲蓬；货郎：担子里那件道具（谜题关里由关卡指定，不随机）；船家少年：人飞过去（这一跳距离不限），连击减半
+##   小鼓手：一枚莲蓬，连击先清零；货郎：担子里那件道具（谜题关里由关卡指定，不随机）；
+##   船家少年：人飞过去（这一跳距离不限），连击减半
+## 小鼓手和货郎的技能是同一种（开担，变出一件道具），差别在担子里装的是什么：小鼓手的担子里只有莲蓬（CharacterResource.spawned_upgrades），
+## 货郎的担子里什么都有（谜题关里由 LevelResource.pedlar_item 指定这一关是哪一件）
 func _skill_at(tile: Tile) -> void:
 	var ch := Game.selected_character
 	match ch.active_effect:
-		CharacterResource.ActiveEffect.AddCombo:
-			# 小鼓手（谜题关）：变出一枚莲蓬落在挑的格子上，连击先清零——技能是一笔交易：拿连击换莲蓬。
-			# 连击高的时候放就亏（清掉的比拿回来的多），什么时候换划算，是谜题。
-			# 生成关、对战里不走这儿（那边照旧直接加连击）
-			var fish := FISH.instantiate() as Fish
-			add_child(fish)
-			tile.object = fish
-			fish.global_position = tile.global_position
-			fish.load_resource(ch.spawned_upgrades[0])
-			combo = 0.0
-			combo_control.set_combo(combo)
-			update_tiles_color()
-			popup("变出一枚莲蓬")
 		CharacterResource.ActiveEffect.SpawnUpgrade:
+			var res: ObjectResource = null
+			if not ch.spawned_upgrades.is_empty():
+				res = ch.spawned_upgrades[0]              # 小鼓手：担子里只有莲蓬。关卡要可复现，有多件也只拿头一件
+			else:
+				var kind: int = BoardGen.MAP_THINGS.get(current_level.pedlar_item, BoardGen.Thing.BOX)
+				res = _thing_resources.get(kind, available_upgrades[0])
 			var fish := FISH.instantiate() as Fish
 			add_child(fish)
 			tile.object = fish
 			fish.global_position = tile.global_position
-			var kind: int = BoardGen.MAP_THINGS.get(current_level.pedlar_item, BoardGen.Thing.BOX)
-			fish.load_resource(_thing_resources.get(kind, available_upgrades[0]))
+			fish.load_resource(res)
 			fish.is_upgrade = true
-			popup("开担")
+			if res.effect == ObjectResource.ObjectEffect.GainCombo:
+				# 小鼓手：连击先清零，再变出莲蓬（拿了 +3）——技能是一笔交易：拿连击换莲蓬。
+				# 连击高的时候放就亏（清掉的比拿回来的多），什么时候换划算，是谜题。模拟器 BoardSim.use_skill 同一个规矩
+				combo = 0.0
+				combo_control.set_combo(combo)
+				update_tiles_color()
+				popup("变出一枚莲蓬")
+			else:
+				popup("开担")
 		CharacterResource.ActiveEffect.TemporaryMovementIncrease:
 			# 和不放技能时一样：加距离、跳过去；落地那一下 handle_movement 自己会把加的距离清掉。
 			# 连击减半照原来的规矩：起跳前就减
@@ -1522,6 +1554,7 @@ func _finish_aim(used: bool) -> void:
 		tile.aim_raise = 0.0
 		tile.aim_pick = false
 	update_tiles_color()
+	if used and not character.is_jumping: call_deferred("_end_if_stuck")     # 用掉以后要是没路了（莲蓬放得太远、清零以后跳不到），得结算；一篙到底人跟着飞的，落地那一下自己会判
 
 ## 选目标时屏幕下方那行提示
 func _aim_hint() -> void:
@@ -1538,7 +1571,21 @@ func _aim_hint() -> void:
 		_aim_label.offset_bottom = -186.0
 		hud.add_overlay(_aim_label)
 	var what := "点灯的格子" if aiming == Aim.PLACE else "要收的灯"
-	_aim_label.text = "选%s（剩 %d）：左键选格，再点同一格确认\nWASD / 十字键切换，空格 / A 确认，Esc / B 取消" % [what, aim_left]
+	var note := "：左键选格，再点同一格确认"
+	if aiming == Aim.SKILL:
+		# 技能落在哪一格，因人而异；顺带把代价写在提示里（小鼓手的莲蓬放下去连击清零）
+		var ch := Game.selected_character
+		match ch.active_effect:
+			CharacterResource.ActiveEffect.TemporaryMovementIncrease:
+				what = "一篙撑到哪一格"
+				note = "：多远都行，连击先减半"
+			CharacterResource.ActiveEffect.SpawnUpgrade:
+				if ch.spawned_upgrades.is_empty():
+					what = "开担的格子"
+				else:
+					what = "莲蓬落在哪一格"
+					note = "：放下去连击清零，拿了回到 3"
+	_aim_label.text = "选%s（剩 %d）%s\nWASD / 十字键切换，空格 / A 确认，Esc / B 取消" % [what, aim_left, note]
 	_aim_label.visible = true
 
 ## 放一盏手里的灯。没给格子：鼠标（接手柄时是光标）正指着哪一格就放哪一格，没指着就挑最能把路接上的一格（见 _place_target）

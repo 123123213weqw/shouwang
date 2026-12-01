@@ -227,9 +227,20 @@ func land(t: Vector2i) -> void:
 			missteps += 1
 	_tick()
 	if finished: return
-	if available().is_empty():
+	if available().is_empty() and not _skill_way_out():
 		finished = true
 		won = false
+
+## 技能充满了、放了马上就跳得上去：不算走不动。步数是 0 的时侯眼前只剩要花步数的空格，可守夜人的灯、
+## 小鼓手的莲蓬放在紧挨着的空格上，跳上去不花步，路就接上了。和真游戏 main._skill_way_out 一个规矩
+## 小鼓手的莲蓬放下去连击清零，只算紧挨着的格子；守夜人的灯、货郎的道具连击不减，够得着的都算；一篙到底人跟着飞，哪都行
+func _skill_way_out() -> bool:
+	if not skill_ready() or not skill_picks_tile(): return false
+	if skill == SKILL_POLE: return true
+	for t in skill_targets():
+		if skill != SKILL_LOTUS or BoardGen.dist(t, pos) <= BoardGen.reach_of(0.0, 0.0, 0.0, rp) - BoardGen.REACH_MARGIN:
+			return true
+	return false
 
 ## 走一步、放一盏灯之后时间往前走了一截（think 秒）：夜巡的蜡烛、更鼓、追影各算各的。哪一条判了没过就停
 func _tick() -> void:
@@ -341,7 +352,7 @@ func _take(t: Vector2i) -> void:
 				_pull()
 		BoardGen.Thing.COIN:
 			_open_walls(BoardGen.COIN_RANGE + 0.01)
-	_charge_skill()
+	if BoardGen.LAMP_THINGS.has(kind): _charge_skill(kind)     # 只有灯充能（大灯两格），道具不充
 	if not BoardGen.LAMP_THINGS.has(kind):
 		items_taken += 1
 	max_combo = maxf(max_combo, combo)
@@ -349,13 +360,14 @@ func _take(t: Vector2i) -> void:
 ## 隔空收走 u 上的一盏灯（钓竿、水车）：水车要的盏数加一，灯数加一。自己放的灯不加连击
 func _collect_lamp(u: Vector2i) -> void:
 	if not things.has(u): return
+	var kind: int = things[u]
 	things.erase(u)
 	got += 1
 	if placed_cells.has(u):
 		placed_cells.erase(u)
 	else:
 		combo = minf(combo + 1.0, float(rp.cap))
-		_charge_skill()
+		_charge_skill(kind)
 
 ## 离主角最远的那盏灯在哪一格（没有灯是 (-99, -99)）。一样远的按格子排（先上后下、先左后右），和 main._farther_first 一个样
 func _farthest_lamp() -> Vector2i:
@@ -390,7 +402,9 @@ func _pull() -> void:
 		placed_cells.erase(u)
 		if to == pos:
 			got += 1
-			if not mine: combo = minf(combo + 1.0, float(rp.cap))
+			if not mine:
+				combo = minf(combo + 1.0, float(rp.cap))
+				_charge_skill(kind)                       # 挪到主角脚下的灯就算收了：充能和踩上去收一样
 		else:
 			things[to] = kind
 			if mine: placed_cells[to] = true
@@ -422,10 +436,11 @@ func _open_walls(radius: float) -> void:
 			cells[c] = BoardGen.NORMAL
 			opened[c] = true
 
-## 技能充一格。水车开了以后收灯不再充（游戏里也是）：技能得在收完以前攒出来
-func _charge_skill() -> void:
+## 技能充能：只有灯充（一盏一格，大灯两格），道具不充；自己放的灯也不充。水车开了以后收灯不再充（游戏里也是）：
+## 技能得在收完以前攒出来。和真游戏 handle_loot 一个规矩（gain_charge(fish.resource.charge_gain)：灯 1、大灯 2、道具 0）
+func _charge_skill(kind: int = BoardGen.Thing.LAMP) -> void:
 	if skill == SKILL_NONE or portal_open(): return
-	skill_charges = mini(skill_charges + 1, maxi(skill_cost, 1))
+	skill_charges = mini(skill_charges + (2 if kind == BoardGen.Thing.BIG else 1), maxi(skill_cost, 1))
 
 ## 技能充好了没有：收够 skill_cost 盏灯，而且这一关还没放够。充满以后一直握着，不放不掉
 func skill_ready() -> bool:
@@ -477,6 +492,15 @@ func use_skill(to: Vector2i = Vector2i(-99, -99)) -> bool:
 					var far := _farthest_lamp()
 					if far.x < -90: break
 					_collect_lamp(far)
+	if skill != SKILL_POLE and not finished:
+		# 原地放的技能也占一步的工夫（选格子、确认）：更鼓照扣、影子照追。真游戏里更鼓是实时走的，选目标的时候不停表。
+		# 一篙到底在 land 里已经算过
+		steps += 1
+		_tick()
+		# 放完一步都走不了（莲蓬放得太远、清零以后跳不到）：和落地以后一个判法
+		if not finished and available().is_empty() and not _skill_way_out():
+			finished = true
+			won = false
 	skill_charges = 0
 	skill_uses += 1
 	return true
@@ -740,7 +764,7 @@ func replay(line: Array, limit: int = 500, skill_at: Array = []) -> Dictionary:
 				won = false
 				stuck_at = t
 				return result()
-			if not finished and available().is_empty():
+			if not finished and available().is_empty() and not _skill_way_out():
 				finished = true
 				won = false
 			continue
