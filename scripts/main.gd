@@ -630,6 +630,11 @@ func gain_credits():
 			spawn_fish()
 			credits += 5.0
 			
+## 收一盏灯该放收灯梯子（Fish.LOOT_LADDER）的第几级：它要是让连击加一，就按加一以后的那一级——连击到几，声音就强到几级，
+## 满堂以后一直是最高一级；不让连击加一的（放出去的灯）按现在的连击。至少是第一级
+func loot_step(raises_combo: bool) -> int:
+	return clampi(combo + (1 if raises_combo else 0), 1, Fish.LOOT_LADDER.size())
+
 ## 收走一盏灯或一件道具。where 是它所在的那一格；不给就是主角脚下那一格（水车、钓竿隔空收走的时侯要给）
 func handle_loot(fish: Fish, where: Tile = null):
 	if not fish.resource: return;
@@ -653,7 +658,7 @@ func handle_loot(fish: Fish, where: Tile = null):
 		active_control.charges_control.gain_charge(fish.resource.charge_gain)
 		active_control.update()
 
-	fish.loot()
+	fish.loot(loot_step(not was_placed and fish.resource.combo and combo < max_combo))
 	if was_placed: return
 	if fish.resource.score: gain_score(fish.resource.score)
 	if fish.resource.combo and combo < max_combo:

@@ -9,3 +9,5 @@ call pad_adapter.gd debug_pick_character 0
 sleep 6
 call pad_adapter.gd debug_sfx
 snap 01_in_game
+call pad_adapter.gd debug_loot_ladder
+snap 02_ladder

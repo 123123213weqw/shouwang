@@ -1301,7 +1301,7 @@ func debug_music() -> String:
 ## 差过 0.02 秒就不算（旧的那几套长短都不一样）；没装的、空的、名字不认识的，都报没过。每个播放器报它装了几条、各多长。
 ##   call pad_adapter.gd debug_sfx
 const SFX_LENGTHS := {"Button_Click": 0.17, "Button_Hover A": 0.13, "Button_Hover B": 0.18, "Jump_Launch": 0.24, "Jump_Land": 0.24,
-		"Fish_Spawn Layer A": 0.8, "Fish_Land": 0.55, "Fish_Loot": 0.9, "Upgrade_Loot ST": 1.9, "Portal_Loot ST": 2.6}
+		"Fish_Spawn Layer A": 0.8, "Fish_Land": 0.55, "Fish_Loot": 0.7, "Upgrade_Loot ST": 1.9, "Portal_Loot ST": 2.6}
 const SFX_NAMES := ["Button_Hover A", "Button_Hover B", "Button_Click", "Fish_Spawn Layer A", "Jump_Launch", "Jump_Land", "Fish_Land",
 		"Fish_Loot", "Upgrade_Loot ST", "Portal_Loot ST"]        # 文件名的开头。长的排前面，免得"Button_Hover A"被别的先对上
 
@@ -1364,6 +1364,122 @@ func debug_sfx() -> String:
 	var text := "；".join(lines)
 	if problems.is_empty(): return "RESULT 音效：通过（%s）" % text
 	return "RESULT 音效：没过（%s；%s）" % ["；".join(problems), text]
+
+## 连击的音效：收灯是一把十级的梯子（Fish.LOOT_LADDER），连击到几就放第几级，一级比一级高、比一级强。进了关卡以后调：
+##   call pad_adapter.gd debug_loot_ladder
+## 查的是：梯子正好十级、按文件名的顺序、每条的长短对；按连击算出来的级数对（连击加一就上一级，满堂停在最高一级，
+## 不让连击加一的按现在的连击）；再挑一盏灯真放一遍第 1、5、10 级，放出来的那条得是对的。放的时候只动了收灯的播放器，不动棋盘
+func debug_loot_ladder() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击音效：没过，现在不在关卡里"
+	var problems: Array[String] = []
+	var ladder: Array = Fish.LOOT_LADDER
+	if ladder.size() != 10:
+		problems.append("梯子只有 %d 级（该有 10 级）" % ladder.size())
+	var want := float(SFX_LENGTHS["Fish_Loot"])
+	for k in ladder.size():
+		var one: AudioStream = ladder[k]
+		if not str(one.resource_path).get_file().begins_with("Fish_Loot_%03d.wav" % (k + 1)):
+			problems.append("第 %d 级是 %s" % [k + 1, str(one.resource_path).get_file()])
+		if absf(one.get_length() - want) > 0.02:
+			problems.append("第 %d 级是 %.2f 秒（该 %.2f 秒）" % [k + 1, one.get_length(), want])
+	var walked: Array[String] = []
+	var saved: int = main.combo
+	for combo in [0, 1, 4, 9, 10]:
+		main.combo = combo
+		var up: int = main.loot_step(true)
+		var same: int = main.loot_step(false)
+		if up != mini(combo + 1, ladder.size()) or same != maxi(combo, 1):
+			problems.append("连击 %d 的时候算出来的是 %d 和 %d（该是 %d 和 %d）" % [combo, up, same, mini(combo + 1, ladder.size()), maxi(combo, 1)])
+		walked.append("%d→%d" % [combo, up])
+	main.combo = saved
+	var fish: Fish = null
+	for node in get_tree().current_scene.find_children("*", "Node3D", true, false):
+		if node is Fish and (node as Fish).is_fish:
+			fish = node
+			break
+	if fish == null:
+		problems.append("这个场景里没有灯，没能真放一遍")
+	else:
+		for step in [1, 5, ladder.size()]:
+			fish.play_loot(step)
+			var got: AudioStream = fish.loot_audio.stream
+			if got != fish.LOOT_LADDER[step - 1] or not fish.loot_audio.playing:
+				problems.append("放第 %d 级，放出来的是 %s%s" % [step, str(got.resource_path).get_file(), "" if fish.loot_audio.playing else "，没在放"])
+			fish.loot_audio.stop()
+	var text := "十级，每条 %.2f 秒；按连击算出来的级数：%s" % [want, "、".join(walked)]
+	if problems.is_empty(): return "RESULT 连击音效：通过（%s）" % text
+	return "RESULT 连击音效：没过（%s；%s）" % ["；".join(problems), text]
+
+## 连击音效的实战检查：在棋盘上摆十盏灯，让主角按游戏自己的流程一盏一盏收过去（跳过去、落地、handle_loot），每收一盏报放的是第几级。
+## 会把这一局棋盘上的灯和道具清掉（水车留着），只拿来看声音。和 tools/playtest/steps_loot_ladder.txt 配着用：
+##   call pad_adapter.gd debug_ladder_arrange     清掉灯和道具、连击清零、步数给满，在空格上摆十盏普通的灯
+##   call pad_adapter.gd debug_ladder_hop         跳向下一盏灯（游戏不限一跳多远）
+##   sleep 0.8
+##   call pad_adapter.gd debug_ladder_heard       报：连击到几、刚收的那盏放的是第几级（两个得一样）
+const LADDER_RUNGS := 10
+var _ladder_tiles: Array[Tile] = []
+var _ladder_log: Array[String] = []            # 实战里每收一盏记一笔："连击几:放的那一条"
+
+## 连在主角的"落地"上（排在游戏自己的 handle_movement 后面）：那一瞬间灯已经收了、收灯的那一条刚开始放，这时候记下来是准的
+func _ladder_on_moved() -> void:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return
+	for node in get_tree().current_scene.find_children("*", "Node3D", true, false):
+		if node is Fish and (node as Fish).loot_audio.playing:
+			_ladder_log.append("%d:%s" % [main.combo, str((node as Fish).loot_audio.stream.resource_path).get_file()])
+
+func debug_ladder_arrange() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击实战：没过，现在不在关卡里"
+	if main.character.is_jumping: return "RESULT 连击实战：没过，主角还在半空"
+	for tile in main.grid.tiles.values():
+		if tile.object != null and not ((tile.object as Fish) != null and (tile.object as Fish).is_portal):
+			tile.object.queue_free()
+			tile.object = null
+	main.reset_combo()
+	main.moves_left = 100
+	_ladder_log.clear()
+	if not main.character.moved.is_connected(_ladder_on_moved): main.character.moved.connect(_ladder_on_moved)
+	var scene: PackedScene = load("res://scenes/fish.tscn")
+	var lantern: ObjectResource = load("res://resources/fishes/fish.tres")
+	_ladder_tiles.clear()
+	var cells: Array = main.grid.tiles.keys()
+	cells.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for pos in cells:
+		var tile = main.grid.get_tile(pos)
+		if tile == null or tile == main.character.target_tile or tile.object != null: continue     # 水车那格摆着东西，也就跟着略过了
+		var fish := scene.instantiate() as Fish
+		main.add_child(fish)
+		tile.object = fish
+		fish.global_position = tile.global_position
+		fish.load_resource(lantern)
+		_ladder_tiles.append(tile)
+		if _ladder_tiles.size() == LADDER_RUNGS: break
+	if _ladder_tiles.size() < LADDER_RUNGS:
+		return "RESULT 连击实战：没过，棋盘上只摆得下 %d 盏灯" % _ladder_tiles.size()
+	return "OK 摆好了：%d 盏灯，连击清零" % LADDER_RUNGS
+
+func debug_ladder_hop() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击实战：没过，现在不在关卡里"
+	if _ladder_tiles.is_empty(): return "RESULT 连击实战：没过，灯都收完了"
+	var tile: Tile = _ladder_tiles.pop_front()
+	main.character.move_to(tile)
+	return "OK 跳向下一盏灯（跳以前连击 %d）" % main.combo
+
+func debug_ladder_heard() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击实战：没过，现在不在关卡里"
+	if _ladder_log.is_empty(): return "RESULT 连击实战：没过（连击 %d，可是一盏灯收了放哪一条都没记下来）" % main.combo
+	var bad: Array[String] = []
+	for row in _ladder_log:
+		var parts: PackedStringArray = row.split(":")
+		if not parts[1].begins_with("Fish_Loot_%03d.wav" % int(parts[0])):
+			bad.append("连击 %s 的时候放的是 %s" % [parts[0], parts[1]])
+	var text := "到现在收了 %d 盏，连击 %d：%s" % [_ladder_log.size(), main.combo, "、".join(_ladder_log)]
+	if bad.is_empty(): return "RESULT 连击实战：通过（%s）" % text
+	return "RESULT 连击实战：没过（%s；%s）" % ["；".join(bad), text]
 
 ## 换关的过渡（scripts/uis/scene_transition_control.gd，样式在 scripts/uis/transitions/）。在游戏里调：
 ##   call pad_adapter.gd debug_transition 0 [往回数第几趟]   现在是随机还是固定的一种、最近一趟（或者往回数第几趟）量出来的数
