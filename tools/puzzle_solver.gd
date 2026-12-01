@@ -689,6 +689,7 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	# 1. 解得出（不放手里的灯）
 	var solved_by_paste := false
 	var tier_line: Array = []              # 这一档自己搜出来的解法（贴的那条在这一档走不通的时侯打出来对照）
+	var tier_skills: Array = []           # 那条解法里哪几步是放技能
 	if easy and not level.solution.is_empty():
 		# 简单档跳得远、步数多，局面最多，穷举最费时间：贴了解法就照着走一遍，走得通就是解得出（别的档走得通的它都走得通）
 		var s0 := _sim(level, board, r, wind, budget, 0.0)
@@ -708,6 +709,7 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 			return
 		var line: Array = res.line
 		tier_line = line
+		tier_skills = res.skills
 		print("   解得出（%d 步）" % line.size())
 		if normal:
 			if _ascii:
@@ -850,7 +852,7 @@ func _probe_level(r: Ruleset, level: LevelResource, n: int, wind: Vector2i) -> v
 	else:
 		fail(tag + "：关卡里贴的解法走不通：%s" % _why(s))
 		# 别的档搜出来的解法会靠这一档没有的宽限（比如水车开了以后踩空不花步数）：把它打出来，好挑一条四档都走得通的贴回去
-		if not tier_line.is_empty(): print("      这一档自己搜出来的一条走法：solution %s" % _line_text(tier_line))
+		if not tier_line.is_empty(): print("      这一档自己搜出来的一条走法：solution %s  skill_steps %s" % [_line_text(tier_line), str(tier_skills)])
 
 ## 这一局为什么没过（一行）
 func _why(s: BoardSim) -> String:
