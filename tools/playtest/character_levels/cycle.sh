@@ -6,14 +6,20 @@
 #   解法、技能下标、各档的输出都落在 builds/character_levels/（不进仓库）。
 #   某一档贴的解法走不通时，自动换上那一档自己搜出来的解再量，最多三回。
 #   四档都过退出码才是 0。
-# 服务器：默认 WZU_4080（它有自己的显示和显卡，不用 Xvfb）；换别的设 SW_HOST，并按需设 SW_XVFB 等环境变量
+# 服务器：默认 WZU_4080（它有自己的显示和显卡，不用 Xvfb）；换别的设 SW_HOST（比如 SW_HOST=WZU_V100），按需再设 SW_RENDERER 等。
+#   solver 不开窗口，哪台都行；下面的 drive / pbots 要开窗口
 set -o pipefail                        # 关卡脚本 | setlevel.py：前头的脚本挂了也算失败，不然会拿旧关卡接着量
 cd "$(dirname "$0")/../../.." || exit 1
 HERE=tools/playtest/character_levels
 OUT=builds/character_levels
 mkdir -p "$OUT"
-export SW_HOST="${SW_HOST:-WZU_4080}" SW_XVFB="${SW_XVFB:-none}" SW_DISPLAY="${SW_DISPLAY:-:0}"
-export SW_RENDERER="${SW_RENDERER:-nvidia}" SW_AUDIO="${SW_AUDIO:-Dummy}" LC_ALL=C.UTF-8
+export SW_HOST="${SW_HOST:-WZU_4080}"
+# WZU_4080 有自己的显示和显卡，不用 Xvfb，locale 只有 C.UTF-8 这几种。别的服务器（比如默认的 WZU_V100）用 agent.sh 自己的默认：
+# Xvfb 虚拟显示、那台机器自己的显卡；显存被别的任务占满时设 SW_RENDERER=gl（软件渲染）
+if [ "$SW_HOST" = WZU_4080 ]; then
+	export SW_XVFB="${SW_XVFB:-none}" SW_DISPLAY="${SW_DISPLAY:-:0}" SW_RENDERER="${SW_RENDERER:-nvidia}" LC_ALL="${LC_ALL:-C.UTF-8}"
+fi
+export SW_AUDIO="${SW_AUDIO:-Dummy}"
 
 n="$1"; shift
 f="$HERE/$n.py"

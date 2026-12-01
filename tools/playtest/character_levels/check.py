@@ -151,6 +151,39 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
         charge(2 if c in big else 1)
 
     big = {c for c, ch in cells.items() if ch in "Ob"}
+
+    def pull_all():
+        # 一回：离主角近的先挪；横竖两个方向里差得少先挪那一头（一样多先挪横的）。挪到主角脚下就算收了。
+        # 这个方向的前一格是水面、木桩、或者已经有东西，就挪不动（换另一头试）
+        for c in sorted(lamps, key=lambda c: (math.hypot(c[0] - pos[0], c[1] - pos[1]), c[1], c[0])):
+            if c not in lamps:
+                continue
+            dx, dy = pos[0] - c[0], pos[1] - c[1]
+            order = [(0, sign(dy)), (sign(dx), 0)] if abs(dx) > abs(dy) else [(sign(dx), 0), (0, sign(dy))]
+            for sx, sy in order:
+                if sx == 0 and sy == 0:
+                    continue
+                t = (c[0] + sx, c[1] + sy)
+                if t == pos:
+                    collect(c)
+                    break
+                if t not in cells or cells[t] in ("x", "T") or cells[t] != ".":
+                    continue
+                cells[t] = "O" if c in big else "o"           # 挪到普通格上就是一盏普通的灯（不再是木桩上的）
+                cells[c] = "x" if cells[c] == "T" else "."     # 木桩上的灯挪走了，木桩还在
+                lamps.discard(c)
+                lamps.add(t)
+                if c in big:
+                    big.discard(c)
+                    big.add(t)
+                break
+
+    def do_pull(times):
+        for _ in range(times):
+            pull_all()
+        if verbose:
+            print("      灯挪到了 %s" % " ".join("%d,%d" % c for c in sorted(lamps, key=lambda c: (c[1], c[0]))))
+
     for i, s in enumerate(route):
         if s.startswith("skill"):
             ready = charges >= skill_cost
@@ -160,31 +193,7 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
                     print("%2d 步 撒网%s 充能 %d/%d%s" % (i + 1, "" if legal else "（没写对）", charges, skill_cost, "" if legal else "   ✗ 放不了"))
                 if not legal:
                     return False
-                # 离主角近的先挪；横竖两个方向里差得少先挪那一头（一样多先挪横的）。挪到主角脚下就算收了
-                for c in sorted(lamps, key=lambda c: (math.hypot(c[0] - pos[0], c[1] - pos[1]), c[1], c[0])):
-                    if c not in lamps:
-                        continue
-                    dx, dy = pos[0] - c[0], pos[1] - c[1]
-                    order = [(0, sign(dy)), (sign(dx), 0)] if abs(dx) > abs(dy) else [(sign(dx), 0), (0, sign(dy))]
-                    for sx, sy in order:
-                        if sx == 0 and sy == 0:
-                            continue
-                        t = (c[0] + sx, c[1] + sy)
-                        if t == pos:
-                            collect(c)
-                            break
-                        if t not in cells or cells[t] in ("x", "T") or cells[t] != ".":
-                            continue                      # 水面、木桩、已经有东西：这个方向挪不动
-                        cells[t] = cells[c]
-                        cells[c] = "x" if cells[c] == "T" else "."     # 木桩上的灯挪走了，木桩还在
-                        lamps.discard(c)
-                        lamps.add(t)
-                        if c in big:
-                            big.discard(c)
-                            big.add(t)
-                        break
-                if verbose:
-                    print("      灯挪到了 %s" % " ".join("%d,%d" % c for c in sorted(lamps, key=lambda c: (c[1], c[0]))))
+                do_pull(pulls)
                 spend()
                 continue
             if kind == "cane":
@@ -279,6 +288,8 @@ def check_skill(spec, wind, route, moves=5, per=0.2, skill_cost=99, kind="lotus"
             for c in far:
                 collect(c)
             if verbose: print("      钓竿收走 %s" % ["%d,%d" % c for c in far])
+        elif ch == "N":                                 # 捞网：所有的灯朝主角挪两回，一回一格
+            do_pull(2)
         elif ch == "C":                                 # 铜钱：身边两格以内的空障碍让开
             for c in list(cells):
                 if cells[c] == "x" and math.hypot(c[0] - x, c[1] - y) <= 2.01:

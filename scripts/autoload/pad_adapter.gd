@@ -2294,6 +2294,8 @@ func _live_sim(main: Node) -> BoardSim:
 		sim.skill_cost = maxi(ch.active_cooldown, 1)
 		sim.skill_charges = main.active_control.charges_control.charges
 		sim.skill_limit = level.skill_limit
+		if sim.skill == BoardSim.SKILL_PEDLAR:
+			sim.skill_item = BoardGen.MAP_THINGS[level.pedlar_item]      # 货郎：担子里是关卡定的那一件
 	sim.wind = main.wind_dir
 	sim.wind_bonus = main.ruleset.wind_bonus if main.ruleset != null else 0.0
 	sim.wind_penalty = main.ruleset.wind_penalty if main.ruleset != null else 0.0
@@ -2436,8 +2438,13 @@ func debug_skill_check(stage: String, expect = "") -> String:
 			var t: Tile = main.tile_at_cell(_pz_cell(main, int(p[0]), int(p[1])))
 			if main.aiming != Main.Aim.NONE: bad.append("放完了还停在选目标上")
 			if t == null: bad.append("没有 (%s,%s) 这一格" % [p[0], p[1]])
-			elif t.object == null or not (t.object is Fish) or _kind_of(t.object) != BoardGen.Thing.LOTUS:
-				bad.append("(%s,%s) 上该是一枚莲蓬" % [p[0], p[1]])
+			else:
+				# 该落在那格上的是什么：小鼓手是莲蓬，货郎是这一关担子里的那一件
+				var want: int = BoardGen.Thing.LOTUS if not Game.selected_character.spawned_upgrades.is_empty() \
+					else BoardGen.MAP_THINGS.get(main.current_level.pedlar_item, BoardGen.Thing.BOX)
+				if t.object == null or not (t.object is Fish) or _kind_of(t.object) != want:
+					bad.append("(%s,%s) 上该是 %d 号东西（现在是 %s）" % [p[0], p[1], want,
+						"空的" if t.object == null else str(_kind_of(t.object))])
 			if main.combo != float(p[2]): bad.append("放完连击该清到 %s，现在 %.0f" % [p[2], main.combo])
 			if cc.charges != int(p[3]): bad.append("放完充能该是 %s，现在 %d" % [p[3], cc.charges])
 			if bad.is_empty(): good.append("莲蓬放到了 (%s,%s)：连击 %.0f，充能 %d/%d" % [p[0], p[1], main.combo, cc.charges, cc.max_charges])
