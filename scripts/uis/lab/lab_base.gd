@@ -758,7 +758,7 @@ func draw_hint_strip(items: Array, font_size := 23) -> void:
 	total += 10.0 + text_width(device_name(), 20)                 # 右头：现在按哪种设备显示
 	var x := (size.x - total) / 2.0
 	var yc := size.y - 31.0
-	L.draw_style_box(_box(21, Color(0.008, 0.022, 0.038, 0.70), with_alpha(MINT, 0.35), 1), Rect2(x - 18.0, yc - 21.0, total + 36.0, 42.0))
+	L.draw_style_box(_box(21, Color(0.008, 0.022, 0.038, 0.70)), Rect2(x - 18.0, yc - 21.0, total + 36.0, 42.0))
 	for it in items:
 		var c: Vector2 = Vector2(x + icon_width(it.icon) / 2.0, yc)
 		draw_icon(c, it.icon, INK)
