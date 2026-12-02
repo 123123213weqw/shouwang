@@ -3,7 +3,8 @@ class_name UiLabBase extends Control
 ##   lab_lantern.gd  第一版「提灯」      lab_scroll.gd  第二版「长卷」      lab_hops.gd  第三版「跳格子」
 ## 开关在 scripts/autoload/ui_lab.gd（那个开机就加载的节点把试验稿挂到标题页的界面底下，关掉再摘下来）。
 ##
-## 试验稿是盖在标题页上的一层：原来的菜单、标志藏起来，由试验稿自己画；"设置""纪录""选同伴""对战"还是原来那几页——
+## 这一层是盖在标题页上的：原来那列按钮藏起来，由这一层自己画（标志留给长卷用：它就是卷首的题字）；
+## "设置""纪录""选同伴""对战"还是原来那几页——
 ## 试验稿只管怎么过去、怎么回来。换页的时侯用一块遮罩（shaders/ui_lab/lab_cover.gdshader）盖上去，盖严了让给原来的页面；
 ## 原页面按"返回"回到标题页（标题页的菜单列重新露出来），试验稿再接手、把遮罩揭开。
 ##
@@ -67,6 +68,9 @@ var switcher: Callable              # 换一版（autoload 的 open）：1、2�
 var dev: int = Dev.DESKTOP          # 手上正用着哪一种设备（Dev）：底下的操作提示照它换
 var _pad_at := -10.0                # 最近一回收到手柄自己的输入是什么时候（秒）
 var _dev_forced := false            # 录片子、调试：硬性按哪一种显示（环境变量 SW_UI_DEV，或 debug_device），不跟着输入换
+var picking := false                # 左上角露着「一 · 二 · 三 · 原版」那几个字（比着看的时侯用）
+var stock_logo := false             # 用标题页原来那个标志（长卷：它就是卷首的题字，开场动画也是把它亮出来的）
+var showing := 1.0                  # 这一层该露出几分：开场动画收尾把菜单淡入的那一下，字和线条跟着它一起出来
 var L: CanvasItem                   # 字、线条画在它上面（见 _ready）；每一版画东西都写 L.draw_…
 var U: Control                      # 压在字底下的那一层：石头、小灯底下的光摆在它上面（光在字上面会把字冲淡）
 
@@ -137,7 +141,7 @@ func _ready() -> void:
 ## 接手标题页：原来的菜单列和标志藏起来
 func _take_over() -> void:
 	scene.buttons_container.visible = false
-	scene.title.visible = false
+	scene.title.visible = stock_logo          # 不用它的那几版自己另画一个大的
 
 
 ## 摘下来：原来的菜单列和标志放回来，河换回原来的着色器
@@ -164,6 +168,13 @@ func _process(delta: float) -> void:
 			_return()                             # 每一版自己写：回到自己的第一页
 		else:
 			return
+	# 露出几分：跟着标题页原来那列按钮的透明度走。开场动画一开头把它按到 0，收尾的时侯淡回 1（没有开场的时侯一直是 1）；
+	# 那列按钮自己是藏着的，看不见，只借它这个数
+	showing = 1.0
+	if is_instance_valid(scene) and scene.buttons_container != null:
+		showing = clampf(scene.buttons_container.modulate.a, 0.0, 1.0)
+	L.modulate.a = showing
+	U.modulate.a = showing
 	if not away:
 		_tick(delta)                              # 每一版自己写
 	_step_cover(delta)
@@ -175,7 +186,8 @@ func _draw_layer() -> void:
 	if away:
 		return
 	_lab_draw()                                      # 每一版自己写
-	_draw_chips()
+	if picking:
+		_draw_chips()
 
 
 func redraw() -> void:
@@ -293,7 +305,7 @@ func _press() -> void:
 		return                                       # 让给原来的页面了：按下、松开归那一页，试验稿不接
 	down = true
 	down_at = pointer
-	for i in _chips.size():
+	for i in (_chips.size() if picking else 0):
 		if _chips[i].has_point(pointer):
 			_sfx(S_CLICK.pick_random())
 			down = false

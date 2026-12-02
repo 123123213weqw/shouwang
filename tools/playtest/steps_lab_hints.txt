@@ -49,8 +49,6 @@ call autoload/ui_lab.gd debug_open 0
 sleep 0.5
 snap closed
 ui
-# 标题页左上角的小按钮点进去：先开的是第二版（定了的那一版）
-click_btn UiLabEntry
-sleep 0.8
+# 摘下来看的是原来那个标题页（不再自己挂回去）；换版的那几个字平时收着
+call autoload/ui_lab.gd debug_pick 0
 call autoload/ui_lab.gd debug_state
-call autoload/ui_lab.gd debug_open 0

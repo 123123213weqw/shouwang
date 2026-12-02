@@ -1,5 +1,6 @@
 class_name LabScroll extends UiLabBase
-## 第二版「长卷」：所有页面都在一张卷上。
+## 标题页「长卷」：所有页面都在一张卷上（定下来的那一版，游戏一进来就是它；另外两版留着比，见 scripts/autoload/ui_lab.gd）。
+## 卷首的题字就是标题页原来那个标志（stock_logo）：开场动画把它从暗里亮出来，收尾把菜单淡入，这一层其余的内容跟着那次淡入一起出来。
 ##   一张卷    难度、题签（标志、纪录、设置）、去处（巡夜、长夜、对战）、同伴，一段一段画在同一张绢上。河水、月亮是画在卷上的，
 ##             卷一滚它们跟着走（lab_water.gdshader 的 scroll、moon_at）
 ##   甩动着卷  拖一下、甩一下，卷轴自己接着走，走到最近的一段停稳（带一点回弹）；走动时有纸声，走得多快纸声多大。
@@ -54,7 +55,9 @@ var _kfocus_sec := -1
 var _moon := 1.0               # 月亮现在圆到几分
 var _time := 0.0
 var _saved: Ruleset
-var _logo: TextureRect
+var _logo_left := 0.0                # 标题页原来那个标志的位置（记下来，摘下去、让给别的页的时侯放回去）
+var _logo_right := 0.0
+var _logo_seen := false
 var _frames: Array[NinePatchRect] = []   # 同伴：一人一个框
 var _heads: Array[TextureRect] = []      # 同伴：一人一颗头
 var _seal_box: StyleBoxFlat
@@ -70,8 +73,7 @@ func _build() -> void:
 	_water("moon_lit", 1.0)
 	# 河上的灯是漂在画面上的，卷一滚就和画对不上了：这一版不摆灯
 	river.get_node("Lamps").visible = false
-	_logo = make_sprite(TEX_LOGO, Vector2.ZERO, Color(1, 1, 1))
-	_decorate(_logo)
+	stock_logo = true                            # 卷首的题字用标题页原来那个标志
 	for cr in Game.characters:
 		var f := NinePatchRect.new()
 		f.texture = BORDER
@@ -100,9 +102,33 @@ func _build() -> void:
 
 
 func _exit_tree() -> void:
+	_place_logo(true)                            # 标志放回它原来的地方、原样的亮
 	super()
 	if is_instance_valid(river) and river.get_node_or_null("Lamps") != null:
 		river.get_node("Lamps").visible = true
+
+
+## 让给原来的页面（设置、纪录、选同伴、对战）：那些页上标志在原来的地方
+func _leave() -> void:
+	_place_logo(true)
+	super()
+
+
+## 标题页原来那个标志就是卷首的题字：跟着卷走（卷到第几段它就挪多远），离画面正中远了暗下去。
+## reset 是放回原来的地方、原样的亮
+func _place_logo(reset := false) -> void:
+	var logo := scene.title
+	if logo == null:
+		return
+	if not _logo_seen:
+		_logo_seen = true
+		_logo_left = logo.offset_left
+		_logo_right = logo.offset_right
+	var shift := 0.0 if reset else -(pos - float(SEC_TITLE)) * _sw
+	logo.offset_left = _logo_left + shift
+	logo.offset_right = _logo_right + shift
+	var bright := 1.0 if reset else 0.5 + 0.5 * _light(SEC_TITLE + 0.5)
+	logo.modulate = Color(bright, bright, bright, 1.0)
 
 
 func _layout() -> void:
@@ -177,6 +203,7 @@ func _tick(delta: float) -> void:
 	_step_scroll(delta)
 	if roundf(pos) != 1.0:
 		_scrolled = true
+	_place_logo()
 	# 画在卷上的东西跟着卷走：月亮画在难度那一段的上头
 	_water("scroll", pos * _sw / size.y)
 	_water("moon_at", Vector2((size.x / 2.0 - _sw / 2.0 - pos * _sw + _sw * 0.5) / size.x, 0.115))
@@ -275,7 +302,7 @@ func _place_heads() -> void:
 		var side := h * 0.17
 		var lit := _light(cx)
 		var open: bool = Game.unlocked_characters.has(cr)
-		var shown := 1.0 if _mode >= 0 else 0.25
+		var shown := (1.0 if _mode >= 0 else 0.25) * showing
 		_frames[i].size = Vector2(side, side)
 		_frames[i].position = c - _frames[i].size / 2.0
 		_frames[i].self_modulate = with_alpha(MINT if open else IDLE, (0.35 + 0.6 * lit) * shown)
@@ -312,10 +339,7 @@ func _lab_draw() -> void:
 				_line(SEC_MOON, 0.5, 0.745 + 0.045 * i, lines[i], 24, 0.8)
 	# ---- 题签
 	if _visible(SEC_TITLE):
-		_logo.size = Vector2(_sw * 0.56, _sw * 0.56 * 579.0 / 1098.0)
-		_logo.position = Vector2(_sx(1.5) - _logo.size.x / 2.0, h * 0.125)
-		tint(_logo, with_alpha(Color(1, 1, 1), 0.5 + 0.5 * _light(1.5)))
-		_line(SEC_TITLE, 0.5, 0.635, _how_to_scroll(), 24, 0.6 + 0.4 * _hint)
+		_line(SEC_TITLE, 0.5, 0.60, _how_to_scroll(), 24, 0.6 + 0.4 * _hint)     # 标志是标题页原来那个，跟着卷走（见 _place_logo）
 		if not _scrolled and absf(pos - 1.0) < 0.08:
 			_draw_gesture()                           # 还没翻过页：底下做个示范
 		_line(SEC_TITLE, 0.33, 0.80, "纪录", 36)
@@ -406,7 +430,7 @@ func _hints() -> Array:
 ## 掌机是 RB 键一下一下地亮
 func _draw_gesture() -> void:
 	var w := size.x
-	var y := size.y * 0.715
+	var y := size.y * 0.69
 	if dev == Dev.PAD:
 		var pulse := 0.5 + 0.5 * sin(_gesture_t * 4.0)
 		var caption := "按一下，翻到右边一段"
