@@ -651,11 +651,9 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 `call transition_ink_layer.gd debug_pose 1 440 -1 -1`（盖住走到 44% 的那一帧，从主角站的地方晕开；第一个参数给 `2` 是掀开，
 落点可以给成画面的百分之几），冻着的时侯 `snap`，收起来是 `debug_pose 0 0 0 0`。
 
-## 界面试验稿：标题页的「长卷」
+## 标题页：一张长卷
 
-标题页的另一套做法，先做成试验稿盖在原来的标题页上（原来的界面一行没动）。标题页左上角有一个小按钮「界面试验稿」，点进去直接是第二版；左上角的「一 · 提灯 / 二 · 长卷 / 三 · 跳格子 / 原版」随时换，点「原版」回到现在的标题页，键盘上按 F6 轮着换。三版里定下来往下做的是第二版。
-
-**二 · 长卷**：所有页面都在一张卷上。难度、卷首（标志、纪录、设置）、去处（巡夜、长夜、对战）、同伴一段一段画在同一张绢上，河水和月亮是画在卷上的，卷一滚它们跟着走；中间亮、两头暗，边上压着卷起来的轴。拖一下、甩一下，卷轴自己接着走，走到最近的一段停稳（带一点回弹），有纸声。停在哪一项上，一支朱笔绕着它画圈；点一下是盖章，一方朱印砸下去再办事；挑了去处，卷轴自己滚到「同伴」，点一位同伴进游戏。去「纪录」「设置」是卷帘换页：一道边带着轴的影子扫过去。难度页上停在某一档，河里的月影就先变过去（娥眉月、半月、凸月、满月；月亮越圆月光越亮、水流越快），盖章才定下来——月相就是难度。
+标题页是一张长卷（`scripts/uis/lab/lab_scroll.gd`）：所有页面都在一张卷上。难度、卷首（标志、纪录、设置）、去处（巡夜、长夜、对战）、同伴一段一段画在同一张绢上，河水和月亮是画在卷上的，卷一滚它们跟着走；中间亮、两头暗，边上压着卷起来的轴。拖一下、甩一下，卷轴自己接着走，走到最近的一段停稳（带一点回弹），有纸声。停在哪一项上，一支朱笔绕着它画圈；点一下是盖章，一方朱印砸下去再办事；挑了去处，卷轴自己滚到「同伴」，点一位同伴进游戏。去「纪录」「设置」是卷帘换页：一道边带着轴的影子扫过去。难度页上停在某一档，河里的月影就先变过去（娥眉月、半月、凸月、满月；月亮越圆月光越亮、水流越快），盖章才定下来——月相就是难度。
 
 操作提示跟着手上正用着的设备换（`UiLabBase.dev`）：触屏上真按了是触屏，敲键盘、动鼠标是电脑，手柄的按键、摇杆是掌机（接着手柄开机就先按掌机显示）。界面上四处在教怎么用：底下常驻一条操作提示（带手指、鼠标、键帽、摇杆的小图标，右头写着现在按哪种设备显示）；还没翻过页的时侯卷首底下有会动的示范（翻过一次就收）；两头的箭头一明一暗，写着那一页叫什么；朱笔圈到哪一项，圈旁边就写怎么确认。
 
@@ -665,11 +663,13 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | 指到一项上 | 手指停上去 | 鼠标停上去。不动鼠标也行：↑ ↓ 一项一项挪，← → 翻页以后朱笔先圈在头一项上 | 左摇杆挪光标（摇杆不拿来滚卷轴，不然指不准） |
 | 盖章 | 点一下 | 点一下；键盘是回车 | A |
 
-另外两版留着比：一 · 提灯（`lab_lantern.gd`，光是光标：字要照着才看得见，按住蓄火，光圈换页），三 · 跳格子（`lab_hops.gd`，菜单就是棋盘：主角跳过去选，连击的梯子当落地声，跺一脚确认）。
+原来那个标题页（标志底下一列按钮）换下来了：那列按钮不再露出来，标志留着当卷首的题字、跟着卷走；「设置」「纪录」「选同伴」「对战」还是原来那几页。开机第一幕、从游戏里回到标题页都是长卷。开场动画照旧播：它把标志从暗里亮出来，收尾把菜单淡入，长卷其余的内容跟着那一次淡入一起出来（`UiLabBase.showing`，借的是原来那列按钮的透明度）。
 
-三版共用的底是 `scripts/uis/lab/lab_base.gd`：怎么挂到标题页上、收指针、换页的遮罩（`shaders/ui_lab/lab_cover.gdshader`：光圈、卷帘、墨点）、认设备、演示的时间表。字和线条单独画在最底下的那一层上——带着抖动材质的这一层要是直接画，会画在它底下摆的东西后面（灯被字盖住，服务器上试出来的）。水面是 `shaders/ui_lab/lab_water.gdshader`（大厅那条河的着色器加上月相、卷轴位移、提灯的光；试验稿打开的时侯临时换上，关掉换回去）。开关是 `scripts/autoload/ui_lab.gd`（`project.godot` 里自动加载的 `UiLab`）。长卷用了四个小声音（纸声、朱笔、印章、展卷），`tools/audio/ui_lab_sfx.py` 生成。
+这张长卷原来是三版试验稿里的一版，另外两版留着没删、平时不露面：一 · 提灯（`lab_lantern.gd`，光是光标：字要照着才看得见，按住蓄火，光圈换页），三 · 跳格子（`lab_hops.gd`，菜单就是棋盘：主角跳过去选，连击的梯子当落地声，跺一脚确认）。要比着看：环境变量 `SW_UI_LAB=1`（或 `3`）起来就打开那一版，左上角有「一 · 二 · 三 · 原版」那几个字，F6 轮着换；调试遥控 `call autoload/ui_lab.gd debug_open 0` 是把长卷摘下来、看原来那个标题页。
 
-在服务器上：`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto`（提示硬按哪一种设备显示）。
+三版共用的底是 `scripts/uis/lab/lab_base.gd`：怎么挂到标题页上、收指针、换页的遮罩（`shaders/ui_lab/lab_cover.gdshader`：光圈、卷帘、墨点）、认设备、演示的时间表。开关是 `scripts/autoload/ui_lab.gd`（`project.godot` 里自动加载的 `UiLab`）：标题页一出来就把它挂上。字和线条单独画在最底下的那一层上——带着抖动材质的这一层要是直接画，会画在它底下摆的东西后面（灯被字盖住，服务器上试出来的）。水面是 `shaders/ui_lab/lab_water.gdshader`（大厅那条河的着色器加上月相、卷轴位移、提灯的光；标题页在的时侯换上，摘下来换回去）。长卷用了四个小声音（纸声、朱笔、印章、展卷），`tools/audio/ui_lab_sfx.py` 生成。
+
+在服务器上：`SW_OPENING=A tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt <前缀>` 带着开场动画起来，看开机落下来是不是长卷（A 换成 B、D 各试一遍）；`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto`（提示硬按哪一种设备显示）。
 
 ## 操作
 
@@ -706,7 +706,7 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | `scripts/uis/difficulty_stepper.gd` | 难度加减器「难度 ‹ 中等 ›」：暂停菜单里一行、没过的结算面板上一行 |
 | `scripts/uis/opening.gd`、`shaders/opening_*.gdshader` | 开场动画 |
 | `scripts/uis/lobby_river.gd`、`river_lamps.gd`、`shaders/lobby_*.gdshader` | 标题页的背景：那条河和河上的灯 |
-| `scripts/uis/lab/`、`scripts/autoload/ui_lab.gd`、`shaders/ui_lab/` | 界面试验稿：标题页的「长卷」和另外两版（提灯、跳格子），开关、认设备、换页的遮罩 |
+| `scripts/uis/lab/`、`scripts/autoload/ui_lab.gd`、`shaders/ui_lab/` | 标题页（一张长卷）和另外两版没采用的试验稿（提灯、跳格子），开关、认设备、换页的遮罩 |
 | `scripts/stage_backdrop.gd`、`shaders/stage_*.gdshader` | 游戏里的背景：三种布局，平时用月下 |
 | `scripts/versus/`、`scripts/uis/versus_picker.gd` | 对战的五种玩法，和标题页的选择面板 |
 | `scripts/autoload/pad_adapter.gd` | 手柄适配、调试遥控、自动试玩的机器人、录屏 |
