@@ -777,6 +777,18 @@ func debug_run_check(want: String) -> String:
 		return "RESULT 进游戏（versus）：通过（开的是%s）" % VersusBase.NAMES.get(Game.versus, "?")
 	return "RESULT 进游戏（%s）：通过（开的是%s，不是对战，第 %d 关）" % [want, said, main.current_level_index + 1]
 
+## 自动测试用（tools/playtest/steps_lab_enter.txt）：进了游戏以后调，最好趁玩法说明卡片还开着——幕布（换关的过场）得已经收起了。
+## 进游戏时幕布由 SceneManager 盖上，该由 Main.load_level 在棋盘摆好以后掀、掀完了才弹会暂停游戏的卡片；以前 SceneManager
+## 在换幕那一段也抢先掀了一回，棋盘没摆好幕布就开了，头一回进关卡片在掀到一半时弹出来，墨幕冻在半路（GitHub 上的 #12）。
+## 结论给 RESULT
+func debug_curtain_check() -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 幕布：没过，现在不在游戏里"
+	var card: String = "开着" if main.tutorial.card_open() else "没开"
+	if SceneManager.scene_transition_control.visible:
+		return "RESULT 幕布：没过，进了游戏幕布还盖着（卡片%s，这一关%s）" % [card, "摆好了" if main.level_ready else "没摆好"]
+	return "RESULT 幕布：通过（已经收起；卡片%s）" % card
+
 func debug_state() -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game (scene has no Main node)"
