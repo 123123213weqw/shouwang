@@ -25,15 +25,19 @@ sleep 2.2
 call autoload/ui_lab.gd debug_state
 call pad_adapter.gd debug_tutorial_seen
 snap first_friends
-# A 盖在守夜人上 → 进游戏（第一局开头弹"玩法"卡片）
+# A 盖在守夜人上 → 进游戏（第一局开头弹"玩法"卡片）。卡片弹出来的时侯幕布得已经收起（GitHub 上的 #12：以前棋盘没摆好
+# SceneManager 就抢着掀幕，卡片在掀到一半时弹出来，墨幕冻在半路）；卡片开着的时候整局是暂停的，所以还要看一眼不暂停时幕布收没收
 click 239 338
 sleep 7
 scene
 call pad_adapter.gd debug_run_check campaign
+call pad_adapter.gd debug_curtain_check
 snap first_in_game
 # 关卡片，按平常的路子回标题页，挑长夜
 click_btn TutorialCloseButton
 sleep 1.5
+scene
+call pad_adapter.gd debug_curtain_check
 to_title
 sleep 2
 call autoload/ui_lab.gd call_lab debug_device pad
