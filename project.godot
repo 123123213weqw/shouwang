@@ -25,6 +25,7 @@ config/icon="res://icon.svg"
 SceneManager="*res://scripts/managers/scene_manager.gd"
 Game="*res://scripts/managers/game.gd"
 PadAdapter="*res://scripts/autoload/pad_adapter.gd"
+UiLab="*res://scripts/autoload/ui_lab.gd"
 
 [display]
 

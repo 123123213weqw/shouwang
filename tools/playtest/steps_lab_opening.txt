@@ -1,0 +1,11 @@
+# 开场动画播着的时候打开试验稿：开场先收掉，原来的菜单、标志不会又冒出来
+sleep 3
+call autoload/ui_lab.gd debug_open 1
+sleep 2
+snap opening_skipped
+ui
+call autoload/ui_lab.gd debug_state
+call autoload/ui_lab.gd debug_open 0
+sleep 1
+snap back
+ui
