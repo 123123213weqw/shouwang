@@ -243,8 +243,8 @@ func _ready() -> void:
 	# 右上角的旗子和蜡烛要在第一关载入之前就建好：载入的时侯就要告诉它这一关刮什么风
 	_add_rule_hud()
 	# 巡夜的关卡按目录读（resources/campaign/）；这个角色有自己的一套（resources/campaign/<角色 id>/）就读那一套。
-	# 读不到就用场景里摆的那个列表
-	var found := LevelResource.load_campaign(Game.selected_character.id)
+	# 读不到就用场景里摆的那个列表。回归里验头一套（道具是钥匙）那 16 张的时侯设 SW_BASE_CAMPAIGN=1：不管选的是谁，都摆头一套
+	var found := LevelResource.load_campaign("" if OS.get_environment("SW_BASE_CAMPAIGN") == "1" else Game.selected_character.id)
 	if not found.is_empty(): levels = found
 	# 试玩：SW_START_LEVEL=13 是直接从第 13 关打起（不写存档：不记成绩、不解锁角色）
 	var start_at := OS.get_environment("SW_START_LEVEL")

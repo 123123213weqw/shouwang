@@ -558,6 +558,8 @@ func _human_order(s: BoardSim, seen: Array = []) -> Array:
 	out = merged
 	if EX_CANE_EAGER and s.skill_picks_left == 0 and s.skill == BoardSim.SKILL_CANE and s.skill_ready() and not out.is_empty():
 		out.append_array(_skill_plans(s, seen))     # 钓叟：竿满了、场上有走不到的灯，手边的灯拿下就顺手甩一下（排在灯后头）
+	if EX_LIGHT_EAGER and s.skill_picks_left == 0 and s.skill == BoardSim.SKILL_LIGHT and s.skill_ready() and not out.is_empty():
+		out.append_array(_skill_plans(s, seen))     # 守夜人：充能满了、手边还有灯，也会想想先点一回（排在灯后头）
 	out.append(_SEEN_MARK)
 	out.append_array(here_items)
 	return out
@@ -570,6 +572,8 @@ func _human_order(s: BoardSim, seen: Array = []) -> Array:
 ## 钓叟：人会想收跳不到、走也走不到的灯——木桩上的、洲上的、水那边的，近的先（头一下挑最近的三盏；第二下木桩上的排前头）；够得着的灯走过去拿就是了
 ## 人在够得着灯、道具的时侯不会先放技能：先把手边的东西拿了。所以"连击高的时候放就亏"那种坑它踩不着，
 ## 钓叟例外（EX_CANE_EAGER）：甩竿不占步，竿满了人会边走边甩，排在手边的灯后头。
+## 守夜人也例外（EX_LIGHT_EAGER）：充能封顶，满了再收灯那一下白充，人会想到先点一回，排在手边的灯后头；
+## 不然"一满就点"那种坑它想不到、也爬不出来。
 ## 它栽的是"鼓只有一回，放在这儿了，后面那道锁就没得放"（回头找到最近的真岔路换一条）
 func _skill_plans(s: BoardSim, seen: Array = []) -> Array:
 	var out: Array = []
@@ -835,6 +839,7 @@ const _SEEN_MARK := "@seen"      # _human_order 的返回里，它后面跟着�
 const _WALK_MARK := "@walk"      # 同上，它后面跟着的是"踩空格的方向"（船家少年才有）
 const EX_CANE_OPTIONS := 3        # 钓叟：一个地方甩竿只挑走也走不到的灯里最近的三盏（全试的话几十盏灯两两配对，几万种）
 const EX_CANE_EAGER := true       # 钓叟：竿满了、手边还有灯，先拿灯、再想甩竿（甩竿不占步，人会边走边甩；憋着不甩白充的坑它才踩得着、也才爬得出来）
+const EX_LIGHT_EAGER := true      # 守夜人：充能满了、手边还有灯，先拿灯、再想点一回（排在灯后头；满了再收灯白充的坑它才踩得着、也爬得出来）
 const EX_WALK_TRIES := 2         # 船家少年：一个地方踩空格的方向最多想这两个。人过灯荒是一路走过去的，不会在空格之间来回蹦着试
 const EX_POLE_OPTIONS := 2       # 船家少年：一个地方一篙的落点最多想最近这两个（对岸最近的那盏看着最顺眼）。跳不到的灯有十几盏，全试的话
                                 # 每到一处都从头试一遍回不去的落点，几万回。画关的时候把该撑的那一盏放在最近的两盏里

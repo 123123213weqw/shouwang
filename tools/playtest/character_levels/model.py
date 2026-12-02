@@ -50,6 +50,7 @@ EX_THINK, EX_JUMP, EX_KNOWN, EX_RETRY, EX_START, EX_LIMIT = 4.0, 1.0, 2.0, 8.0, 
 EX_SALIENT, EX_WALK_TRIES, EX_POLE_OPTIONS, EX_POLE_TRIES = 0.75, 2, 2, 6
 EX_CANE_OPTIONS = 3                    # 钓叟：一个地方甩竿只挑跳不到的灯里最近的三盏（全试的话几十盏灯两两配对，几万种）
 EX_CANE_EAGER = os.environ.get("EAGER", "1") == "1"   # 钓叟：竿满了、手边还有灯，先拿灯、再想甩竿（甩竿不占步，人会边走边甩）
+EX_LIGHT_EAGER = os.environ.get("LEAGER", "1") == "1"  # 守夜人：充能满了、手边还有灯，也会想想先点一回（满了再收灯那一下白充）
 
 
 
@@ -845,6 +846,8 @@ class Solver:
         out = aiming + out
         if EX_CANE_EAGER and s.picks_left == 0 and s.skill == SKILL_CANE and s.skill_ready() and out:
             out += self.skill_plans(s, seen)      # 钓叟：竿满了、场上有走不到的灯，手边的灯拿下就顺手甩一下（排在灯后头）
+        if EX_LIGHT_EAGER and s.picks_left == 0 and s.skill == SKILL_LIGHT and s.skill_ready() and out:
+            out += self.skill_plans(s, seen)      # 守夜人：充能满了、手边还有灯，也可能先点一回（排在灯后头）
         out.append("@seen")
         out += here_items
         return out

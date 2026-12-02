@@ -54,21 +54,31 @@ def check(name, line):
 
 
 def find(name):
+    """求解器在各档、各种步数下搜出来的线都拿来（头一条往往把步数用光、或者只在一档走得通），四种风各试一遍，头一条四档都通的才是能贴的。
+    风和关卡里画的不一样时，得先把关卡里的风改成它（levels 脚本里的 wind）"""
     level = M.Level(name)
     budget = level.extra["moves"]
     solver = M.Solver(3000000)
     wind0 = level.extra.get("wind", "西风")
+    lines = []
+    for tier in (M.TIERS[1], M.TIERS[2], M.TIERS[3], M.TIERS[0]):
+        for b in range(0, budget + tier[3] + 1):
+            res = solver.solve(M.Sim(level, tier, max(b, 1), None))
+            if res["won"] and res["line"] not in lines:
+                lines.append(res["line"])
     for wind in [wind0] + [w for w in WINDS if w != wind0]:
         level.extra["wind"] = wind
-        for b in range(0, budget + 1):
-            res = solver.solve(M.Sim(level, M.TIERS[1], b, None))
-            if res["won"] and all(run(level, tier, max(budget + tier[3], 1), res["line"])[0] for tier in M.TIERS):
+        for line in lines:
+            if all(run(level, tier, max(budget + tier[3], 1), line)[0] for tier in M.TIERS):
+                won, at, s = run(level, M.TIERS[1], budget, line)
                 level.extra["wind"] = wind0
-                print("%s：风 %s，中等档这条线踩 %d 下空格，四档都通：" % (name, wind, b))
-                print('   python3 tools/playtest/character_levels/tiers.py paste %s "%s"' % (name, " ".join(res["line"])))
+                print("%s：风 %s，中等档这条线踩 %d 下空格，四档都通：" % (name, wind, s.max_moves - s.moves if won else -1))
+                print('   python3 tools/playtest/character_levels/tiers.py paste %s "%s"' % (name, " ".join(line)))
+                if wind != wind0:
+                    print("   关卡里的风是 %s：贴以前先把关卡脚本里的 wind 改成 %s" % (wind0, wind))
                 return True
     level.extra["wind"] = wind0
-    print("%s：求解器先搜出来的线里没有四档通用的（关卡的风是 %s）。要么手画一条省步数的，要么照 paha_PLAN.md「画的时候踩过的坑」第一条改图" % (name, wind0))
+    print("%s：求解器搜出来的 %d 条线里没有四档通用的（关卡的风是 %s）。要么手画一条省步数的，要么照 paha_PLAN.md「画的时候踩过的坑」第一条改图" % (name, len(lines), wind0))
     return False
 
 
