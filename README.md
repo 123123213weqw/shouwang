@@ -657,6 +657,8 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 
 操作提示跟着手上正用着的设备换（`UiLabBase.dev`）：触屏上真按了是触屏，敲键盘、动鼠标是电脑，手柄的按键、摇杆是掌机（接着手柄开机就先按掌机显示）。界面上四处在教怎么用：底下常驻一条操作提示（带手指、鼠标、键帽、摇杆的小图标，右头写着现在按哪种设备显示）；还没翻过页的时侯卷首底下有会动的示范（翻过一次就收）；两头的箭头一明一暗，写着那一页叫什么；朱笔圈到哪一项，圈旁边就写怎么确认。
 
+交互教程只教一次，每种设备各一回：用现在这种设备翻过一回页、盖过一回章就算会了，记进存档（`Game.tutorial_seen`，键是 `title_touch` / `title_desktop` / `title_pad`，和游戏里别的新手教程一起）。会了以后那一层整个淡出去——卷首底下那句"怎么甩"和会动的示范、圈旁边的"怎么确认"、底下一条操作提示都不再出来；两头的箭头和朱笔的圈留着。换了一种设备在用（触屏 → 手柄），那一种还没学过，就照旧教它的那一套。演示里做的事不算、也不记。
+
 | | 触屏 | 键盘鼠标 | 手柄 |
 |---|---|---|---|
 | 翻页 | 左右滑动（卷首底下是手指甩一下的示范） | 鼠标按住拖动、轻甩；滚轮、← → 也行（示范是鼠标图标） | LB、RB 或十字键左右，一下一段（示范是 RB 键一亮一暗） |
@@ -669,7 +671,7 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 
 三版共用的底是 `scripts/uis/lab/lab_base.gd`：怎么挂到标题页上、收指针、换页的遮罩（`shaders/ui_lab/lab_cover.gdshader`：光圈、卷帘、墨点）、认设备、演示的时间表。开关是 `scripts/autoload/ui_lab.gd`（`project.godot` 里自动加载的 `UiLab`）：标题页一出来就把它挂上。字和线条单独画在最底下的那一层上——带着抖动材质的这一层要是直接画，会画在它底下摆的东西后面（灯被字盖住，服务器上试出来的）。水面是 `shaders/ui_lab/lab_water.gdshader`（大厅那条河的着色器加上月相、卷轴位移、提灯的光；标题页在的时侯换上，摘下来换回去）。长卷用了四个小声音（纸声、朱笔、印章、展卷），`tools/audio/ui_lab_sfx.py` 生成。
 
-在服务器上：`SW_OPENING=A tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt <前缀>` 带着开场动画起来，看开机落下来是不是长卷（A 换成 B、D 各试一遍）；`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto`（提示硬按哪一种设备显示）。
+在服务器上：`SW_OPENING=A tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt <前缀>` 带着开场动画起来，看开机落下来是不是长卷（A 换成 B、D 各试一遍）；`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab_teach.txt` 查"教一次"（会了就收、换了设备再教），`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto`（提示硬按哪一种设备显示）。
 
 ## 操作
 

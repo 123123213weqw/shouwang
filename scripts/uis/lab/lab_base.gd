@@ -71,7 +71,9 @@ var _dev_forced := false            # 录片子、调试：硬性按哪一种显
 var picking := false                # 左上角露着「一 · 二 · 三 · 原版」那几个字（比着看的时侯用）
 var stock_logo := false             # 用标题页原来那个标志（长卷：它就是卷首的题字，开场动画也是把它亮出来的）
 var showing := 1.0                  # 这一层该露出几分：开场动画收尾把菜单淡入的那一下，字和线条跟着它一起出来
-var L: CanvasItem                   # 字、线条画在它上面（见 _ready）；每一版画东西都写 L.draw_…
+var L: CanvasItem                   # 字、线条画在它上面（见 _ready）；每一版画东西都写 L.draw_…（画教程的那一层时它临时指向 T）
+var T: Control                      # 交互教程那一层（卷首底下的示范、底下的提示条……）：会了以后整层淡出去，见 teaching
+var teaching := 1.0                 # 教程露着几分（0 到 1）：每一版自己往哪儿带
 var U: Control                      # 压在字底下的那一层：石头、小灯底下的光摆在它上面（光在字上面会把字冲淡）
 
 var _cover: ColorRect
@@ -130,6 +132,14 @@ func _ready() -> void:
 	add_child(L)
 	L.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	L.draw.connect(_draw_layer)
+	# 教程那一层：摆在 L 上头。画它的时侯把 L 临时指到它身上，所以每一版照旧写 L.draw_…（见 _draw_teach_layer）
+	T = Control.new()
+	T.name = "Teach"
+	T.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	T.material = jitter
+	add_child(T)
+	T.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	T.draw.connect(_draw_teach_layer)
 	_build()                                       # 每一版自己写
 	_layout_chips()
 	_layout()                                      # 每一版自己写
@@ -175,6 +185,7 @@ func _process(delta: float) -> void:
 		showing = clampf(scene.buttons_container.modulate.a, 0.0, 1.0)
 	L.modulate.a = showing
 	U.modulate.a = showing
+	T.modulate.a = showing * teaching
 	if not away:
 		_tick(delta)                              # 每一版自己写
 	_step_cover(delta)
@@ -190,9 +201,21 @@ func _draw_layer() -> void:
 		_draw_chips()
 
 
+## T 该重画的时候：每一版自己的教程画在它上头。画的时候 L 指向 T，所以教程里的字和图标照旧写 L.draw_…、text(…)。
+## 这一层整个乘着 teaching（会了以后淡到 0，就不画了）和 showing（跟着开场动画淡入）
+func _draw_teach_layer() -> void:
+	if away or teaching <= 0.004:
+		return
+	var real := L
+	L = T
+	_lab_draw_teach()                                # 每一版自己写
+	L = real
+
+
 func redraw() -> void:
-	if L != null:
-		L.queue_redraw()
+	for layer in [L, T]:
+		if layer != null:
+			layer.queue_redraw()
 
 
 # ================================================================ 用的是哪种设备
@@ -218,7 +241,14 @@ func _guess_dev() -> int:
 func _which_device(event: InputEvent) -> void:
 	if _dev_forced:
 		return
+	var was := dev
 	var now := Time.get_ticks_msec() / 1000.0
+	_which_device_go(event, now)
+	if dev != was:
+		_device_changed()                             # 换了一种设备在用：每一种设备的教程是分开教的
+
+
+func _which_device_go(event: InputEvent, now: float) -> void:
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		if event.device != InputEvent.DEVICE_ID_EMULATION:          # 鼠标模拟出来的触摸不算
 			dev = Dev.TOUCH
@@ -239,6 +269,12 @@ func _which_device(event: InputEvent) -> void:
 			dev = Dev.PAD
 		else:
 			dev = Dev.DESKTOP
+
+
+## 手上换了一种设备在用（触屏 → 手柄……）：每一种设备的教程分开教，每一版在这儿把它那条教程的"做到哪了"重新数。
+## 没有输入、用 debug_device 硬切的时侯也会调
+func _device_changed() -> void:
+	pass
 
 
 ## 手柄的摇杆此刻是不是正拨着（和 PadAdapter 的死区一样，0.25）
@@ -263,12 +299,15 @@ func debug_keycode(name: String) -> String:
 ## 给调试遥控用：call autoload/ui_lab.gd call_lab debug_device touch（或 desktop、pad、auto）。auto 是回到跟着输入认
 func debug_device(which: String) -> String:
 	_dev_forced = which != "auto"
+	var was := dev
 	match which:
 		"touch": dev = Dev.TOUCH
 		"desktop": dev = Dev.DESKTOP
 		"pad": dev = Dev.PAD
 		"auto": dev = _guess_dev()
 		_: return "不认识 %s（touch、desktop、pad、auto）" % which
+	if dev != was:
+		_device_changed()
 	redraw()
 	return "RESULT 提示按「%s」显示%s" % [device_name(), "" if _dev_forced else "（跟着输入换）"]
 
@@ -889,6 +928,10 @@ func _tick(_delta: float) -> void:
 
 
 func _lab_draw() -> void:
+	pass
+
+
+func _lab_draw_teach() -> void:
 	pass
 
 
