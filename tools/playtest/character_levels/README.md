@@ -10,6 +10,7 @@
 | `mk.py` | `entry(...)`：把图、步数、风向、给谁画的拼成一条 |
 | `check.py` | 本地按规矩走一条路线用的规矩（`check`、`check_skill`） |
 | `walk.py` | 本地走一条路线，不开游戏、不连服务器：`python3 walk.py ikk_1 1,2 2,2 … skill:6,2 …`（放技能写 `skill:x,y`）。走不通退出码是 1。正路、不放技能、放错地方各走一遍 |
+| `model.py` | 本地的穷举求解器和试玩者模型，照 `tools/puzzle_solver.gd`、`scripts/board_sim.gd` 翻的：`python3 tools/playtest/character_levels/model.py nohz_9`，一秒到几秒出解法、最省步数、时机、对手、活路、试玩者栽几回（`tiers=normal model=0 minmoves=0` 省时间，`extrace=1` 看试玩者怎么栽的，`route="1,3 2,3 skill …"` 照一条路线走一遍）。纯 Python，不是编译。数字和服务器一一对应，可它**不是把关**：规矩是第二份拷贝，`board_sim.gd` 改了要跟着改；定稿还得走 `cycle.sh` |
 | `setlevel.py` | 把一条换进 `tools/gen_campaign.py`（或按顺序插进去）。标准输入不是一条以这一关名字开头的完整条目就拒收，什么都不改 |
 | `cycle.sh` | 一轮：写进生成器 → 同步 → 找解法（中等）→ 四档并行量 → 某档走不通自动换那一档的解。四档都过退出码才是 0。三、四章自动打开试玩者模型 |
 | `checkjson.py` | cycle.sh 用的两个小检查（图的语法、解法文件是否完整） |
@@ -38,8 +39,13 @@ SW_CHAR=2 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18         
 SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_oye.txt skill_oye   # 船家少年：一篙落在灯上、落在空格上、步数是 0 篙是满的
 ```
 
-小鼓手、货郎、船家少年都这么验过，渔娘验到第 10 关（2026-12-01、12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
-船家少年是选人界面上的第 3 张卡（`SW_CHAR=2`），渔娘是第 4 张（`SW_CHAR=3`）。
+小鼓手、货郎、船家少年、渔娘都这么验过（2026-12-01 到 12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
+船家少年是选人界面上的第 3 张卡（`SW_CHAR=2`），渔娘是第 4 张（`SW_CHAR=3`）。渔娘的那一套：
+
+```bash
+SW_CHAR=3 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_nohz.txt skill_nohz
+```
 `agent.sh` 同时只能跑一个长的（`pbots`、`drive`）：它每次都往服务器上传一遍脚本，另一个正在跑的会被截断。
 
 小鼓手的技能（2026-12-01 定）：放莲蓬的那一刻连击清零，拿了回到 3——一笔交易。真游戏（`main.gd` 的 `_skill_at`）、
