@@ -100,7 +100,9 @@ func load_scene_progress(path):
 	var s_instance = s.instantiate()
 	set_scene(s_instance)
 	
-	scene_transition_control.close({"mode": "scene"})
+	# Main.load_level 会在棋盘摆好后掀幕，等掀完才打开会暂停游戏的玩法说明。
+	if not s_instance is Main:
+		scene_transition_control.close({"mode": "scene"})
 	return s_instance
 
 func _thread_load(path):
