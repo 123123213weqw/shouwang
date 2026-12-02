@@ -206,11 +206,11 @@ func _sim(level: LevelResource, board: Dictionary, r: Ruleset, wind: Vector2i, m
 ##   per 每点连击多跳多远；skill 是 BoardSim.SKILL_*；cost 收几盏灯充满一次；
 ##   tidy 这一套关画得规整（不回头踩收过灯的格子、莲蓬只放原本的空格），穷举的时侯可以按这两条限制来搜
 const CHARACTERS := {
-	"default": {"name": "守夜人", "per": 0.2, "skill": BoardSim.SKILL_LIGHT, "cost": 4},
+	"default": {"name": "守夜人", "per": 0.2, "skill": BoardSim.SKILL_LIGHT, "cost": 4, "picks": 2},
 	"ikk": {"name": "小鼓手", "per": 0.14, "skill": BoardSim.SKILL_LOTUS, "cost": 5, "tidy": true},
 	"oye": {"name": "船家少年", "per": 0.2, "skill": BoardSim.SKILL_POLE, "cost": 5},
 	"nohz": {"name": "渔娘", "per": 0.2, "skill": BoardSim.SKILL_NET, "cost": 3, "pulls": 1},
-	"paha": {"name": "钓叟", "per": 0.2, "skill": BoardSim.SKILL_CANE, "cost": 3},
+	"paha": {"name": "钓叟", "per": 0.2, "skill": BoardSim.SKILL_CANE, "cost": 3, "picks": 2},
 	"YV": {"name": "货郎", "per": 0.2, "skill": BoardSim.SKILL_PEDLAR, "cost": 5, "tidy": true},
 }
 var _character: Dictionary = {}      # 现在扮演的角色（CHARACTERS 里的一条）；空的是守夜人、不放技能
@@ -228,6 +228,7 @@ func _apply_character(sim: BoardSim, level: LevelResource) -> void:
 		if level.pedlar_item == "" or not BoardGen.MAP_THINGS.has(level.pedlar_item): sim.skill = BoardSim.SKILL_NONE
 		else: sim.skill_item = BoardGen.MAP_THINGS[level.pedlar_item]
 	if sim.skill == BoardSim.SKILL_NET: sim.net_pulls = int(_character.get("pulls", 2))     # 渔娘一回挪一格（resources/characters/nohz.tres 的 value）
+	sim.skill_picks_total = int(_character.get("picks", 1))                                # 钓叟收灯、守夜人点灯一回挑两下（角色文件里 value = 2）
 
 ## 从 s 往下搜：能不能赢。place_ok 为真时也允许放手里的灯。赢了的话 _line 是解法（依次落地的格子）。
 ## 搜到 cap 个局面还没完就停，capped 为真：这时候的"没赢"不算数
@@ -259,7 +260,7 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 	if _memo.has(key) and int(_memo[key]) >= s.moves: return false      # 同一个局面带着不少于它的步数搜过了，没赢
 	_memo[key] = s.moves
 	var av: Array[Vector2i] = s.available()
-	if av.is_empty() and not s.skill_ready(): return false      # 没格子可跳、可技能充满了：莲蓬一放就有路了，往下试技能
+	if av.is_empty() and not s.skill_active(): return false     # 没格子可跳、可技能能放（充满了，或者正选到一半）：莲蓬一放、灯一收就有路了，往下试技能
 	# 死局面（走也走不到任何东西）往下不可能赢：剪掉。大关里空格多，不剪的话穷举要搜几百万个局面
 	if _prune and _dead(s):
 		_pruned += 1
@@ -286,21 +287,21 @@ func _search(s: BoardSim, place_ok: bool) -> bool:
 			return true
 	# 技能：玩家主动放的，不是走到哪一步自动触发的，所以和跳格子一样是搜索里的一种走法。
 	# 挑格子的技能每种目标各算一种走法；撒网、钓竿原地放。没充满、这一关放够了，就没有这一种走法（往下照常）
-	var skill_ok := s.skill_ready() \
+	var skill_ok := s.skill_active() \
 		and (_skill_got_lo < 0 or (_skill_use_idx >= 0 and s.skill_uses != _skill_use_idx) or (s.got >= _skill_got_lo and s.got <= _skill_got_hi))
 	if skill_ok:
 		if _trace: print("      [%d] 试放技能，目标 %s" % [_states, str(s.skill_targets()) if s.skill_picks_tile() else "原地"])
 		# 和跳格子一个记法：递归成功了才把这一步插到解法最前面（解法是从终点往回拼的）。
-		# 挑格子的技能记目标格；撒网、钓竿记放的时候站的那一格
+		# 挑格子的技能记目标格；撒网记放的时候站的那一格。钓叟收灯、守夜人点灯一回挑两下，就是连着两项
 		if s.skill_picks_tile():
-			for t in s.skill_targets():
+			for t in _pick_options(s):
 				var c := s.clone()
 				c.use_skill(t)
 				if _search(c, place_ok):
 					_line.push_front(t)
 					_skill_from_end.append(_line.size())      # 这一步是放技能：记下它"从末尾数第几个"
 					return true
-		else:
+		elif s.skill_ready():
 			var c := s.clone()
 			c.use_skill()
 			if _search(c, place_ok):
@@ -325,14 +326,14 @@ func _skill_steps(s: BoardSim, line: Array) -> Array:
 		var t: Vector2i = line[i]
 		if sim.finished: return []
 		if not sim.available().has(t):
-			if not sim.skill_ready() or not sim.skill_targets().has(t): return []
+			if not sim.skill_active() or not sim.skill_targets().has(t): return []
 			sim.use_skill(t)
 			out.append(i)
 		else:
 			sim.land(t)
 	return out
 
-## 局面的指纹：主角在哪、连击、盾、手里的灯、纸伞、草鞋、棋盘上还剩什么、哪些格子碎了、开了、补给用过了。
+## 局面的指纹：主角在哪、连击、盾、手里的灯、纸伞、草鞋、棋盘上还剩什么、哪些格子碎了、开了、补给用过了、技能挑到一半还剩几下。
 ## 不含步数（它记在 _memo 的值里）
 func _key(s: BoardSim) -> String:
 	var ks: Array = s.things.keys()
@@ -345,8 +346,8 @@ func _key(s: BoardSim) -> String:
 	if s.no_return:
 		bx = -99
 		by = -99
-	parts.append("%d|%d,%d|%d|%d,%d|%d|%d,%d|%d,%d" % [int(s.combo), s.pos.x, s.pos.y, s.shields, bx, by,
-		s.held, 1 if s.dash > 0.0 else 0, 1 if s.keep_combo else 0, s.skill_charges, s.skill_uses])
+	parts.append("%d|%d,%d|%d|%d,%d|%d|%d,%d|%d,%d|%d,%d,%d" % [int(s.combo), s.pos.x, s.pos.y, s.shields, bx, by,
+		s.held, 1 if s.dash > 0.0 else 0, 1 if s.keep_combo else 0, s.skill_charges, s.skill_uses, s.skill_picks_left, s.skill_last_pick.x, s.skill_last_pick.y])
 	for t in ks:
 		parts.append("%d,%d:%d" % [t.x, t.y, s.things[t]])
 	parts.append("|")
@@ -379,6 +380,7 @@ var _lab_taken: Dictionary = {}     # 量时机时不往这些格子上落：关
 var _lab_win: Dictionary = {}       # 局面的指纹 → 1 赢 / 0 没赢
 var _lab_pairs: Dictionary = {}     # 赢的局面的指纹 → {第几次放 × 1000 + 放时收了几盏： true}
 func _label(s: BoardSim, path: Array = []) -> bool:
+	if _cane_short(s): return false                        # 钓叟的竿不够用了，往下怎么走都赢不了
 	if s.finished:
 		# 排查用（trace）：量时机的那张图里，赢到头的那条线要是放过技能，把它打出来
 		if s.won and _trace and path.size() > 0:
@@ -412,14 +414,15 @@ func _label(s: BoardSim, path: Array = []) -> bool:
 			var c := s.clone()
 			c.land(t)
 			take.call(c, -1, path + ["(%d,%d)" % [t.x, t.y]] if _trace else [])
-	if s.skill_ready():
+	if s.skill_active():
 		var mine: int = s.skill_uses * 1000 + s.got
+		var first: bool = s.skill_picks_left == 0        # 一回挑两下的技能（钓叟、守夜人），头一下才算"第几次放"
 		if s.skill_picks_tile():
-			for t in s.skill_targets():
+			for t in _pick_options(s):
 				var c := s.clone()
 				c.use_skill(t)
-				take.call(c, mine, path + ["技能→(%d,%d)@%d" % [t.x, t.y, s.got]] if _trace else [])
-		else:
+				take.call(c, mine if first else -1, path + ["技能→(%d,%d)@%d" % [t.x, t.y, s.got]] if _trace else [])   # 一回挑两下：第二下不算"第几次放"
+		elif s.skill_ready():
 			var c := s.clone()
 			c.use_skill()
 			take.call(c, mine, path + ["技能@%d" % s.got] if _trace else [])
@@ -456,9 +459,9 @@ func _walk(s: BoardSim, left: int, acc: Dictionary, path: Array = []) -> void:
 		c.land(t)
 		_walk(c, left - 1, acc, path + ["(%d,%d)" % [t.x, t.y]])
 	# 角色关：鼓充满了放一下也是一种走法（人手痒）。放错了地方这一回鼓就没了，后面靠它的锁就开不了
-	if _walk_skills and s.skill_ready() and not s.finished:
+	if _walk_skills and s.skill_active() and not s.finished:
 		if s.skill_picks_tile():
-			var ts: Array = s.skill_targets()
+			var ts: Array = _pick_options(s, false)
 			if s.skill == BoardSim.SKILL_POLE:
 				# 一篙：跳不到的灯有十几盏，人开头只会想撑最近的那几盏。只算一两盏的话，开头 6 步里在灯之间来回蹦的都算活得下来，
 				# 手痒撑错的占不到两成；六盏正好
@@ -511,6 +514,8 @@ func _human_order(s: BoardSim, seen: Array = []) -> Array:
 	var av := s.available()
 	var here_items: Array = []
 	if s.portal_open() and av.has(s.portal): out.append(s.portal)
+	var aiming: Array = []                                                 # 正选到一半：手里还握着一下没放，先想它（走开就算用过了）
+	if s.skill_picks_left > 0: aiming = _skill_plans(s, seen)
 	var lamps: Array = []
 	var items: Array = []
 	for t in av:
@@ -520,7 +525,8 @@ func _human_order(s: BoardSim, seen: Array = []) -> Array:
 			items.append(t)
 			if not s.spring_ready(t): here_items.append(t)
 	if lamps.is_empty() and items.is_empty():
-		out.append_array(_skill_plans(s, seen))        # 技能充满了：先想技能（充能的图标亮着），再想踩空格
+		out.append_array(aiming)
+		if s.skill_picks_left == 0: out.append_array(_skill_plans(s, seen))   # 技能充满了：先想技能（充能的图标亮着），再想踩空格
 		if s.skill == BoardSim.SKILL_POLE: out.append(_WALK_MARK)     # 船家少年：往后是踩空格的方向（一篙会把灯落在身后，踩空格的方向就有回头和往前两种）
 		out.append_array(_walk_plans(s, seen))        # 开了的水车已经在 out 里了，别把它弄丢
 		return out
@@ -547,6 +553,11 @@ func _human_order(s: BoardSim, seen: Array = []) -> Array:
 		var ka := Vector3(BoardGen.dist(a, s.pos), 0.0 if s.lamp_at(a) else 1.0, best_d[a])
 		var kb := Vector3(BoardGen.dist(b, s.pos), 0.0 if s.lamp_at(b) else 1.0, best_d[b])
 		return ka < kb)
+	var merged: Array = aiming                 # 正选到一半的时侯，先把手里那一下放出去，再拿眼前的灯
+	merged.append_array(out)
+	out = merged
+	if EX_CANE_EAGER and s.skill_picks_left == 0 and s.skill == BoardSim.SKILL_CANE and s.skill_ready() and not out.is_empty():
+		out.append_array(_skill_plans(s, seen))     # 钓叟：竿满了、场上有走不到的灯，手边的灯拿下就顺手甩一下（排在灯后头）
 	out.append(_SEEN_MARK)
 	out.append_array(here_items)
 	return out
@@ -555,14 +566,40 @@ func _human_order(s: BoardSim, seen: Array = []) -> Array:
 ##   挑格子的技能（小鼓手的莲蓬、守夜人的点灯、货郎开担）：放哪儿？人就挑"本来要踩空格走的那一步"那一格——
 ##     放上去再跳过去，省一步，连击还回到 3。踩空格的路一条都没有（斜跳锁那种），身边够得着的空格挨个试，离要收的东西近的先
 ##   不挑格子的技能（撒网、钓叟）：就一个选项，原地放
-## 没充满、这一关放够了，或者身边没有能放的格子，就没有选项。
+## 没充满、这一关放够了，或者身边没有能放的格子，就没有选项。正选到一半（钓叟、守夜人一回挑两下）的时侯 options 照出，人先想把手里那一下放出去。
+## 钓叟：人会想收跳不到、走也走不到的灯——木桩上的、洲上的、水那边的，近的先（头一下挑最近的三盏；第二下木桩上的排前头）；够得着的灯走过去拿就是了
 ## 人在够得着灯、道具的时侯不会先放技能：先把手边的东西拿了。所以"连击高的时候放就亏"那种坑它踩不着，
+## 钓叟例外（EX_CANE_EAGER）：甩竿不占步，竿满了人会边走边甩，排在手边的灯后头。
 ## 它栽的是"鼓只有一回，放在这儿了，后面那道锁就没得放"（回头找到最近的真岔路换一条）
 func _skill_plans(s: BoardSim, seen: Array = []) -> Array:
 	var out: Array = []
-	if not s.skill_ready(): return out
+	if not s.skill_active(): return out
 	if not s.skill_picks_tile():
 		out.append({"skill": s.pos})
+		return out
+	if s.skill == BoardSim.SKILL_CANE:
+		# 木桩彼此没差别（竿多远都够得着），最近的算一座就够了；一个地方一共只挑最近的三盏（EX_CANE_OPTIONS），三盏里没有该挑的，人就想不到
+		# 头一下：近的先；第二下：木桩上的排前头（收过一盏才看出来哪些非得用竿）。距离一样：上头的、左边的先（本地模型一个样）
+		var far: Array = _stuck_lamps(s)
+		var stumps: Array = []
+		var others: Array = []
+		for t in far:
+			if s.landable(t): others.append(t)
+			else: stumps.append(t)
+		var near: Array = []
+		var stumps_first: bool = s.skill_picks_left > 0
+		for group in [[stumps, 1], [others, EX_CANE_OPTIONS - 1]]:
+			var pool: Array = group[0]
+			pool.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				var ka := Vector3(BoardGen.dist(a, s.pos), a.y, a.x)
+				var kb := Vector3(BoardGen.dist(b, s.pos), b.y, b.x)
+				return ka < kb)
+			near.append_array(pool.slice(0, group[1]))
+		near.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			var ka := Vector3(0.0 if (stumps_first and not s.landable(a)) else 1.0, BoardGen.dist(a, s.pos), a.y * 1000 + a.x)
+			var kb := Vector3(0.0 if (stumps_first and not s.landable(b)) else 1.0, BoardGen.dist(b, s.pos), b.y * 1000 + b.x)
+			return ka < kb)
+		for t in near: out.append({"skill": t})
 		return out
 	var targets := s.skill_targets()
 	if targets.is_empty(): return out
@@ -728,11 +765,67 @@ func _dead(s: BoardSim) -> bool:
 	for t in av:
 		if _substantive(s, t): return false
 	if s.portal_open() and av.has(s.portal): return false
-	if s.skill_ready() and (not s.skill_picks_tile() or not s.skill_targets().is_empty()): return false
-	return _walk_static(s, _targets_of(s), 999).is_empty()
+	if s.skill_active() and (not s.skill_picks_tile() or not s.skill_targets().is_empty()) and not _cane_short(s): return false
+	return _walk_static(s, _targets_of(s), 999).is_empty() or _cane_short(s)
+
+## 钓叟会想拿竿收的灯：这会儿跳不到、踩着空格走也走不到的（木桩上的、洲上的、水那边的）。
+## 够得着的、走得到的灯，人走过去拿就是了，拿竿收不占便宜（灯落上去本来就不扣步）
+func _stuck_lamps(s: BoardSim) -> Array:
+	var av: Array = s.available()
+	var walk := _walk_static(s, s.skill_targets(), 999)
+	var out: Array = []
+	for t in s.skill_targets():
+		if not av.has(t) and not walk.has(t): out.append(t)
+	return out
+
+## 钓叟的竿不够用了：剩下的木桩上的灯（只有竿收得走），比往后还能挑的几下还多。这是往多了算的（往后的灯都当能收到手），
+## 说不够就真不够
+func _cane_short(s: BoardSim) -> bool:
+	if s.skill != BoardSim.SKILL_CANE: return false
+	var stumps := 0
+	var land := 0
+	for c in s.things:
+		if not s.lamp_at(c): continue
+		if s.landable(c): land += 1
+		else: stumps += 1
+	if stumps == 0: return false
+	var now := 0
+	if s.skill_picks_left > 0: now = s.skill_picks_left
+	elif s.skill_ready(): now = s.skill_picks_total
+	var later: int = s.skill_picks_total * ((s.skill_charges + land) / s.skill_cost)
+	return stumps > now + later
+
+## 穷举（找解法、量时机、量活路）的时侯挑格子的技能能对哪些格子放。两条限制，都是为了搜得完，而且不漏解：
+## 钓叟只挑走也走不到的灯（_stuck_lamps）——够得着的灯走过去拿就是了，拿竿收不占便宜；
+## 一回挑两下的（钓叟、守夜人），第二下只挑排在头一下后面的格子——两下不分先后，反过来是同一个局面；
+## 木桩上的灯彼此没差别（竿多远都够得着，人反正跳不到）：穷举时只认排在最前的那一座（same=false 时全都算——
+## 量活路要数人真会走的每一条路，挑哪一座木桩在人眼里是两回事）
+func _pick_options(s: BoardSim, same := true) -> Array:
+	var ts: Array = s.skill_targets()
+	if s.skill == BoardSim.SKILL_CANE:
+		# 走也走不到的灯里，木桩上的灯彼此没差别（竿多远都够得着，人反正跳不到）：只留排在最前的那一座，
+		# 不然六座木桩两两配对，每撒一回局面就多出十几份
+		var far: Array = _stuck_lamps(s)
+		var stumps: Array = []
+		for t in far:
+			if not s.landable(t): stumps.append(t)
+		stumps.sort()
+		ts = []
+		for t in far:
+			if s.landable(t): ts.append(t)
+		if not stumps.is_empty():
+			if same: ts.append(stumps[0])
+			else: ts.append_array(stumps)
+	if s.skill_picks_left > 0 and s.skill_last_pick.x > -90:
+		var out: Array = []
+		for t in ts:
+			if t > s.skill_last_pick: out.append(t)
+		return out
+	return ts
 
 ## 没处可去：走进死路、步数用完，或者眼前一样东西都够不着、踩着空格也走不到（人看得出没戏，不会把步数踩完才认）
 func _hopeless(s: BoardSim) -> bool:
+	if _cane_short(s): return true                    # 钓叟：剩下的木桩比往后还能挑的几下还多，这盘输了，人看得出来
 	for o in _human_order(s):
 		if not (o is String): return false          # 记号（@walk、@seen）不算选项
 	return true
@@ -740,6 +833,8 @@ func _hopeless(s: BoardSim) -> bool:
 
 const _SEEN_MARK := "@seen"      # _human_order 的返回里，它后面跟着的是"这一步够得着、没拿的道具"（给候选排序用，不是格子）
 const _WALK_MARK := "@walk"      # 同上，它后面跟着的是"踩空格的方向"（船家少年才有）
+const EX_CANE_OPTIONS := 3        # 钓叟：一个地方甩竿只挑走也走不到的灯里最近的三盏（全试的话几十盏灯两两配对，几万种）
+const EX_CANE_EAGER := true       # 钓叟：竿满了、手边还有灯，先拿灯、再想甩竿（甩竿不占步，人会边走边甩；憋着不甩白充的坑它才踩得着、也才爬得出来）
 const EX_WALK_TRIES := 2         # 船家少年：一个地方踩空格的方向最多想这两个。人过灯荒是一路走过去的，不会在空格之间来回蹦着试
 const EX_POLE_OPTIONS := 2       # 船家少年：一个地方一篙的落点最多想最近这两个（对岸最近的那盏看着最顺眼）。跳不到的灯有十几盏，全试的话
                                 # 每到一处都从头试一遍回不去的落点，几万回。画关的时候把该撑的那一盏放在最近的两盏里

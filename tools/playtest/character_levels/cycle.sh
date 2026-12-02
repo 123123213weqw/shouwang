@@ -1,6 +1,8 @@
 #!/bin/bash
 # 角色关的一轮：写进 tools/gen_campaign.py → 同步 → 求解器找解法 → 四档并行量 → 汇总。
-# 用法（在工程根目录）：bash tools/playtest/character_levels/cycle.sh <关卡名如 ikk_3> [传给求解器的额外参数]
+# 用法（在工程根目录）：bash tools/playtest/character_levels/cycle.sh <关卡名如 ikk_3> [keep] [传给求解器的额外参数]
+#   keep：不找解法，用 builds/character_levels/<关卡名>.sol / .sk 里已经贴好的（tiers.py paste 写的）。
+#         求解器先搜出来的那条线多半把步数用光，困难、非常困难两档走不通；手画的线先用 tiers.py check 四档各走一遍，再 keep。
 # 角色自己的第 N 张在游戏里是第 N+2 关（头两关是共用的生成关），这儿自己换算。
 #   关卡画在同目录的 <关卡名>.py 里（它 print 出 gen_campaign.py 里的一条，setlevel.py 负责换进去）。
 #   解法、技能下标、各档的输出都落在 builds/character_levels/（不进仓库）。
@@ -23,6 +25,8 @@ fi
 export SW_AUDIO="${SW_AUDIO:-Dummy}"
 
 n="$1"; shift
+keep=0
+if [ "$1" = "keep" ]; then keep=1; shift; fi
 f="$HERE/$n.py"
 [ -f "$f" ] || { echo "没有 $f"; exit 1; }
 python3 "$HERE/checkjson.py" --syntax "$f" || { echo "Python 语法错（多半是注释里的引号）"; exit 1; }
@@ -30,7 +34,8 @@ num=$(( ${n##*_} + 2 ))                # 角色自己的第 N 张在游戏里是
 # 三、四章（游戏里第 11 关起）要量试玩者（会放技能的那种，栽几回、玩多久）；一、二章量开头 6 步的活路，试玩者关掉省时间
 if [ "$num" -ge 11 ]; then model=1; else model=0; fi
 who="${n%%_*}"
-rm -f "$OUT/$n".sol "$OUT/$n".sk "$OUT/$n".easy "$OUT/$n".normal "$OUT/$n".hard "$OUT/$n".extreme "$OUT/$n".find
+rm -f "$OUT/$n".easy "$OUT/$n".normal "$OUT/$n".hard "$OUT/$n".extreme "$OUT/$n".find
+[ "$keep" = 1 ] || rm -f "$OUT/$n".sol "$OUT/$n".sk
 
 # 把关卡写进 gen_campaign.py，再生成 resources/campaign/<角色>/…。$1 是 final 就带上解法
 regen() {
@@ -41,13 +46,17 @@ regen() {
 regen ""
 tools/playtest/agent.sh a7 sync >/dev/null 2>&1 || { echo "连不上服务器 $SW_HOST（先跑 a7 setup）"; exit 1; }
 
-# 第一遍：让求解器找解法（中等档）
-tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=normal model=$model char=$who cap=3000000 opencap=400000 $*" > "$OUT/$n.find" 2>&1
-line=$(grep -a -o 'solution \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^solution //')
-skills=$(grep -a -o 'skill_steps \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^skill_steps //')
-[ -n "$line" ] || { echo "求解器没找到解法："; grep -a "FAIL\|解不出" "$OUT/$n.find" | cut -c1-220 | head -5; exit 1; }
-echo "$line" > "$OUT/$n.sol"
-echo "${skills:-[]}" > "$OUT/$n.sk"
+# 第一遍：让求解器找解法（中等档）。keep 的话跳过，用贴好的
+if [ "$keep" = 1 ]; then
+	[ -s "$OUT/$n.sol" ] && [ -s "$OUT/$n.sk" ] || { echo "keep：builds/character_levels/$n.sol / .sk 里没有解法（先 tiers.py paste）"; exit 1; }
+else
+	tools/playtest/agent.sh a7 puzzles "$num" "$num" "tiers=normal model=$model char=$who cap=3000000 opencap=400000 $*" > "$OUT/$n.find" 2>&1
+	line=$(grep -a -o 'solution \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^solution //')
+	skills=$(grep -a -o 'skill_steps \[[^]]*\]' "$OUT/$n.find" | head -1 | sed 's/^skill_steps //')
+	[ -n "$line" ] || { echo "求解器没找到解法："; grep -a "FAIL\|解不出" "$OUT/$n.find" | cut -c1-220 | head -5; exit 1; }
+	echo "$line" > "$OUT/$n.sol"
+	echo "${skills:-[]}" > "$OUT/$n.sk"
+fi
 regen final
 tools/playtest/agent.sh a7 sync >/dev/null 2>&1
 

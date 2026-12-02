@@ -12,7 +12,8 @@
 | `walk.py` | 本地走一条路线，不开游戏、不连服务器：`python3 walk.py ikk_1 1,2 2,2 … skill:6,2 …`（放技能写 `skill:x,y`）。走不通退出码是 1。正路、不放技能、放错地方各走一遍 |
 | `model.py` | 本地的穷举求解器和试玩者模型，照 `tools/puzzle_solver.gd`、`scripts/board_sim.gd` 翻的：`python3 tools/playtest/character_levels/model.py nohz_9`，一秒到几秒出解法、最省步数、时机、对手、活路、试玩者栽几回（`tiers=normal model=0 minmoves=0` 省时间，`extrace=1` 看试玩者怎么栽的，`route="1,3 2,3 skill …"` 照一条路线走一遍）。纯 Python，不是编译。数字和服务器一一对应，可它**不是把关**：规矩是第二份拷贝，`board_sim.gd` 改了要跟着改；定稿还得走 `cycle.sh` |
 | `setlevel.py` | 把一条换进 `tools/gen_campaign.py`（或按顺序插进去）。标准输入不是一条以这一关名字开头的完整条目就拒收，什么都不改 |
-| `cycle.sh` | 一轮：写进生成器 → 同步 → 找解法（中等）→ 四档并行量 → 某档走不通自动换那一档的解。四档都过退出码才是 0。三、四章自动打开试玩者模型 |
+| `cycle.sh` | 一轮：写进生成器 → 同步 → 找解法（中等）→ 四档并行量 → 某档走不通自动换那一档的解。四档都过退出码才是 0。三、四章自动打开试玩者模型。`cycle.sh ikk_3 keep` 不找解法，用 `tiers.py paste` 贴好的那条 |
+| `tiers.py` | 解法贴回去以前在本地核一遍：`check <关卡名> "<解法>"` 四档各走一遍（带风、少一步、非常困难档开门后踩空格也扣步；带规矩的再按想 3 秒、想 6 秒各走一遍）；`find` 让求解器找一条四档通用的线（四种风各试）；`shadow` 扫影子的步频和出发时间；`paste` 把解法贴进 `builds/character_levels/` 和生成器 |
 | `checkjson.py` | cycle.sh 用的两个小检查（图的语法、解法文件是否完整） |
 | `<角色>_PLAN.md` | 这一套 16 关的骨架：每关考什么、锁在哪 |
 
@@ -39,12 +40,18 @@ SW_CHAR=2 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18         
 SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_oye.txt skill_oye   # 船家少年：一篙落在灯上、落在空格上、步数是 0 篙是满的
 ```
 
-小鼓手、货郎、船家少年、渔娘都这么验过（2026-12-01 到 12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
-船家少年是选人界面上的第 3 张卡（`SW_CHAR=2`），渔娘是第 4 张（`SW_CHAR=3`）。渔娘的那一套：
+小鼓手、货郎、船家少年、渔娘、钓叟都这么验过（2026-12-01 到 12-02，都在 WZU_V100 上：那台机器的显存被别的任务占着，开窗口的用软件渲染 `SW_RENDERER=gl`）。
+船家少年是选人界面上的第 3 张卡（`SW_CHAR=2`），渔娘是第 4 张（`SW_CHAR=3`），钓叟是第 2 张（`SW_CHAR=1`）。渔娘的那一套：
 
 ```bash
 SW_CHAR=3 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18
 SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_nohz.txt skill_nohz
+```
+钓叟的那一套：
+
+```bash
+SW_CHAR=1 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_paha.txt skill_paha
 ```
 `agent.sh` 同时只能跑一个长的（`pbots`、`drive`）：它每次都往服务器上传一遍脚本，另一个正在跑的会被截断。
 
@@ -54,6 +61,11 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
 `walk.py` 里 `YV` 是货郎（每点连击 0.2 格、5 盏灯充满、担里是关卡定的那一件）。
 渔娘的技能（撒网）不用挑格子：所有灯朝人挪一格（横竖差得少先挪，一样多先横着），挪到脚下就算收了；一回只挪一回。锁、坑和草稿见 `nohz_PLAN.md`；
 `walk.py` 里 `nohz` 是渔娘（路线里撒网写 `skill`）。真游戏流程 `steps_skill_nohz.txt`（`skill_nohz`）。
+钓叟的技能（甩竿）和守夜人的（点灯）一回挑两下：挑一盏、再挑一盏（第二下不挑也行），选到一半就走开算用过了；挑进来的灯照常加连击、充一格，
+选完了充能才一起清掉（真游戏 `_finish_aim`、`aim_cancel`）。锁、坑见 `paha_PLAN.md`；`walk.py` 里 `paha` 是钓叟（`skill:x,y` 是挑那一格的灯，连着两个就是一回挑两下）。
+求解器给它四条：穷举时只挑走也走不到的灯（够得着的走过去拿就是了）；木桩彼此没差别，找解法、量时机只认排在最前的一座（量活路时每座都算，人真会一座一座挑）；
+试玩者竿满了、手边还有灯也会想甩（`EX_CANE_EAGER`：甩竿不占步）；剩下的木桩比往后还能挑的几下还多，一眼看出输了（`_cane_short`）。
+试玩者带规矩的关（追影）也算影子（每挑一下算一步）：本地 `model.py` 同样补了，不然和服务器对不上。真游戏流程 `steps_skill_paha.txt`（`skill_paha`）。
 船家少年的技能（一篙到底）距离不限、落地以前连击减半、落在灯上那盏照常充一格，锁和坑见 `oye_PLAN.md`；`walk.py` 里 `oye` 是船家少年
 （`skill:x,y` 是一篙落到那一格）。求解器给它多三条：穷举时一篙只认跳不到的灯（`BoardSim.pole_far`）、量活路只算最近的六盏、试玩者每处只撑最近的两盏。
 
@@ -71,6 +83,10 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
 真按键放完技能以后没有「离线先算」的那份可比：下一步用 `debug_puzzle_hop` 跳解法里的下一格（它会让路线数跳过刚撑过的那一项），别直接 `debug_twist`。注意 `agent.sh` 不带 `SW_HOST` 默认连的是 WZU_V100。
 
 画的时候别忘了：**水车开了以后，简单、中等、困难三档踩空格不扣步、不清连击**（只有非常困难照算）。灯荒、步数锁要放在最后一盏灯前面。
+**贴回去的解法四档都得走得通**：求解器在中等档先搜出来的线多半把步数用光，困难、非常困难少一步就走不动；带风的档顺风还会让锁松掉
+（水边连击 4 加顺风 0.5 就跳得过 2 格），那一档搜出来的是另一条线，`cycle.sh` 换上它以后中等档反倒走不通。所以横着的锁用南风或北风（横跳不受风），
+水车紧挨着最后一盏灯（非常困难档开门以后踩空格也扣步），手画的线先 `tiers.py check` 四档各走一遍，再 `paste`、`cycle.sh keep`。
+
 **落在空格上的东西是一块落脚点**：踩上去不扣步、连击不掉。货郎的担里随便哪一件放到灯荒里都能保住连击（连击 6 时放得到两格外，
 三格宽的灯荒等于没有）；小鼓手的莲蓬放下去连击先清零，没有这个问题，可它回头在走过的格子上放一枚能借回 3 点——斜跳锁要 3，救得回来。
 

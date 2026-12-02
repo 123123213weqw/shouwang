@@ -48,7 +48,11 @@ TIERS = [  # id, 名字, 跳得远多少, 步数加减, 带不带风, 水车开�
 # 试玩者的时间参数（秒），照 puzzle_solver.gd
 EX_THINK, EX_JUMP, EX_KNOWN, EX_RETRY, EX_START, EX_LIMIT = 4.0, 1.0, 2.0, 8.0, 8.0, 400000
 EX_SALIENT, EX_WALK_TRIES, EX_POLE_OPTIONS, EX_POLE_TRIES = 0.75, 2, 2, 6
-EX_CANE_OPTIONS = 2                    # 钓叟：一个地方甩竿只挑跳不到的灯里最近的这两盏（全试的话几十盏灯两两配对，几万种）
+EX_CANE_OPTIONS = 3                    # 钓叟：一个地方甩竿只挑跳不到的灯里最近的三盏（全试的话几十盏灯两两配对，几万种）
+EX_CANE_EAGER = os.environ.get("EAGER", "1") == "1"   # 钓叟：竿满了、手边还有灯，先拿灯、再想甩竿（甩竿不占步，人会边走边甩）
+
+
+
 MARGIN = 0.02
 _LIMITS = {}                           # Sim.limit 的缓存
 
@@ -160,6 +164,7 @@ class Sim:
         self.pulls = int(level.char.get("pulls", 2))
         self.picks_total = int(level.char.get("picks", 1))   # 一回技能挑几下（钓叟收灯、守夜人点灯都是两下）
         self.picks_left = 0                                   # 正选到一半的时候还剩几下没挑；0 是没在选
+        self.last_pick = None                                 # 这一回头一下挑的是哪一格（穷举时第二下只挑排在它后面的：两下不分先后）
         self.portal_free = free
         self.wind = WINDS.get(level.extra.get("wind", "西风"), (1, 0)) if windy else (0, 0)
         self.wb = self.wp = 0.5 if windy else 0.0
@@ -170,6 +175,18 @@ class Sim:
         self.won = False
         self.bot = 0
         self.steps = 0
+        # 规矩「追影」（board_sim._tick_shadow）：每走一步算想了 think 秒，影子隔 shadow_pace 秒踩着一个脚印往前追，追上就是没过。
+        # 只有带 think 的局面才有（试玩者、带规矩的重放）；找解法、量时机的局面 think 是 0，不算影子
+        self.think = think
+        self.shadow_pace = self.shadow_delay = 0.0
+        self.shadow_path = []
+        self.shadow_at = -1
+        self.shadow_lost = False
+        self._stood = level.start
+        for tw in level.extra.get("twists", []):
+            if "shadow" in tw and think > 0:
+                self.shadow_pace = float(tw["shadow"]["pace"])
+                self.shadow_delay = float(tw["shadow"]["delay"])
 
     def clone(self):
         c = Sim.__new__(Sim)
@@ -177,6 +194,7 @@ class Sim:
         c.things = dict(self.things)
         c.springs = set(self.springs)
         c.placed = set(self.placed)
+        c.shadow_path = list(self.shadow_path)
         return c
 
     def reach(self):
@@ -237,6 +255,8 @@ class Sim:
             if low and not self.step_free(c):
                 continue
             out.append(c)
+        if self.shadow_pace > 0 and self.shadow_path:
+            out = self._avoid_shadow(out)
         return out
 
     def _charge(self, kind=LAMP):
@@ -381,7 +401,10 @@ class Sim:
             self._finish_skill()            # 选到一半就走开了：选过的那几盏已经收了，充能照"用过了"算
         self.steps += 1
         self.back = self.pos
+        self._stood = self.pos             # 想这一步的时侯站的地方（影子追到这一格、人还没起跳，就是被追上了）
         self.pos = t
+        if self.shadow_pace > 0:
+            self.shadow_path.append(t)
         self.dash = 0.0
         if t == self.portal and self.portal_open():
             self.finished = self.won = True
@@ -397,9 +420,45 @@ class Sim:
             else:
                 self.moves = max(self.moves - 1, 0)
                 self.combo = 0.0
+        self._tick()
         if not self.finished and not self.available() and not self.skill_way_out():
             self.finished = True
             self.won = False
+
+    def _tick(self):
+        """走一步、放一回技能之后时间往前走了一截（board_sim._tick）：这儿只算了追影"""
+        if self.finished or self.shadow_pace <= 0 or self.think <= 0 or not self.shadow_path:
+            return
+        now = self.steps * self.think
+        was = self.shadow_at
+        t = now - self.shadow_delay
+        idx = -1 if now < self.shadow_delay + self.shadow_pace else min(int(math.floor(t / self.shadow_pace + 0.000001)) - 1, len(self.shadow_path) - 1)
+        self.shadow_at = max(idx, was)
+        for i in range(was + 1, self.shadow_at + 1):
+            if self.shadow_path[i] == self._stood and self.shadow_delay + (i + 1) * self.shadow_pace < now:
+                self.shadow_lost = self.finished = True
+                self.won = False
+                return
+        if self.shadow_at >= 0 and self.shadow_path[self.shadow_at] == self.pos:
+            self.shadow_lost = self.finished = True
+            self.won = False
+
+    def _avoid_shadow(self, av):
+        """有影子的时侯不往它身上撞（board_sim._avoid_shadow）：落在这一格、站着想下一步的那段时间，只要和影子待在这一格有重叠，这一格就不去"""
+        t_now = self.steps * self.think
+        land_at, leave_at, out = t_now + self.think, t_now + 2.0 * self.think, []
+        for c in av:
+            for j in range(self.shadow_at, len(self.shadow_path)):
+                if self.shadow_path[j] != c:
+                    continue
+                arrives = self.shadow_delay + (j + 1) * self.shadow_pace
+                leaves = self.shadow_delay + (j + 2) * self.shadow_pace if j + 1 < len(self.shadow_path) else 1e18
+                if arrives < leave_at and leaves >= land_at:
+                    c = None
+                break
+            if c is not None:
+                out.append(c)
+        return out
 
     def skill_way_out(self):
         """技能充满了、放了马上就有路：不算走不动（board_sim._skill_way_out）"""
@@ -414,15 +473,8 @@ class Sim:
         if self.skill == SKILL_POLE:
             return True
         if self.skill == SKILL_CANE:
-            # 收一盏灯人不动，可连击多一点，也许就够得着了；要不还剩一下可挑，也不算走不动
-            if self.picks_left > 0:
-                return True
-            for t in self.skill_targets():
-                c = self.clone()
-                c.use_skill(t)
-                if (c.finished and c.won) or (not c.finished and c.available()):
-                    return True
-            return False
+            # 收灯人不动，可一回能挑两下，连击多一点也许就够得着了：只要还有灯可挑就不算走不动
+            return bool(self.skill_targets())
         return bool(self.skill_targets())
 
     def use_skill(self, to=None):
@@ -433,11 +485,13 @@ class Sim:
         if self.picks_left == 0:
             self.picks_left = self.picks_total          # 开始一回：头一下算"第几次放"
             self.uses += 1
+            self.last_pick = to
         self.picks_left -= 1
         if self.skill == SKILL_POLE:
             self.charges = 0
             self.combo = float(math.floor(self.combo / 2.0))
             self.picks_left = 0
+            self.last_pick = None
             self.land(to)
             return True
         if self.skill == SKILL_NET:
@@ -455,7 +509,10 @@ class Sim:
             self.things[to] = MAP_THINGS[self.level.extra.get("pedlar_item", "L")]
         if self.picks_left == 0 and self.skill != SKILL_NET:
             self.charges = 0                            # 选完了才清充能（撒网不是：它按下就清过了，挪进网里的灯充的那一格要留下）
-        self.steps += 1
+        if self.picks_left == 0:
+            self.last_pick = None
+        self.steps += 1                 # 原地放的技能也占一步的工夫：影子照追（真游戏里影子是实时走的，选目标的时侯不停）
+        self._tick()
         if not self.finished and not self.available() and not self.skill_way_out():
             self.finished = True
             self.won = False
@@ -465,7 +522,7 @@ class Sim:
         """局面的指纹（puzzle_solver._key）：不含步数"""
         ks = sorted(self.things.items())
         return (int(self.combo), self.pos, self.shields, self.back, 1 if self.dash > 0 else 0, 1 if self.keep else 0,
-                self.charges, self.uses, self.picks_left, tuple(ks), tuple(sorted(self.placed)), tuple(sorted(self.springs)))
+                self.charges, self.uses, self.picks_left, self.last_pick, tuple(ks), tuple(sorted(self.placed)), tuple(sorted(self.springs)))
 
     def replay(self, line):
         """照一条解法走（"x,y" 跳格子；"skill" 原地放；"skill:x,y" 把技能放到那一格）。返回 (过了没, 卡在第几步)"""
@@ -618,7 +675,7 @@ class Solver:
                 return True
         if s.skill_active():
             if s.picks_tile():
-                for t in s.skill_targets():
+                for t in self.pick_options(s):
                     c = s.clone()
                     c.use_skill(t)
                     if self._search(c):
@@ -710,8 +767,9 @@ class Solver:
         if s.portal_open() and s.portal in av:
             return False
         if s.skill_active() and (not s.picks_tile() or s.skill_targets()):
-            return False
-        return not self.walk_static(s, self.targets_of(s), 999)
+            if not self.cane_short(s):
+                return False
+        return not self.walk_static(s, self.targets_of(s), 999) or self.cane_short(s)
 
     # ---- 试玩者（puzzle_solver._human_order 那一段）
     def skill_plans(self, s, seen):
@@ -721,11 +779,14 @@ class Solver:
         if not s.picks_tile():
             return [{"skill": s.pos}]
         if s.skill == SKILL_CANE:
-            # 钓叟：人会想收跳不到的灯——木桩上的（只有竿够得着）、水那边的，近的先；够得着的灯走过去拿就是了
-            # 木桩上的灯排在前头（人一眼看出只有竿够得着），其余跳不到的灯排后头；各按远近
-            far = [t for t in s.skill_targets() if t not in s.available()]
-            far.sort(key=lambda t: (0 if not s.landable(t) else 1, dist(t, s.pos)))
-            return [{"skill": t} for t in far[:EX_CANE_OPTIONS]]
+            # 钓叟：人会想收跳不到的灯——木桩上的、洲上的、水那边的，近的先；够得着的灯走过去拿就是了
+            # 木桩彼此没差别（竿多远都够得着），最近的算一座就够了；一个地方一共只挑最近的三盏（EX_CANE_OPTIONS），三盏里没有该挑的，人就想不到
+            far = self.stuck_lamps(s)
+            dk = lambda t: (dist(t, s.pos), t[1], t[0])          # 距离一样：上头的、左边的先（和服务器一个样）
+            stumps = sorted((t for t in far if not s.landable(t)), key=dk)
+            near = stumps[:1] + sorted((t for t in far if s.landable(t)), key=dk)[:EX_CANE_OPTIONS - 1]
+            near.sort(key=(lambda t: (0 if not s.landable(t) else 1,) + dk(t)) if s.picks_left > 0 else dk)
+            return [{"skill": t} for t in near]
         targets = s.skill_targets()
         if not targets:
             return out
@@ -782,11 +843,15 @@ class Solver:
         best_d = {t: min((dist(t, g) for g in goals if g != t), default=1e9) for t in out}
         out.sort(key=lambda t: (dist(t, s.pos), 0 if s.lamp_at(t) else 1, best_d[t]))
         out = aiming + out
+        if EX_CANE_EAGER and s.picks_left == 0 and s.skill == SKILL_CANE and s.skill_ready() and out:
+            out += self.skill_plans(s, seen)      # 钓叟：竿满了、场上有走不到的灯，手边的灯拿下就顺手甩一下（排在灯后头）
         out.append("@seen")
         out += here_items
         return out
 
     def hopeless(self, s):
+        if self.cane_short(s):                    # 钓叟：剩下的木桩比往后还能挑的几下还多，这盘输了，人看得出来
+            return True
         return all(isinstance(o, str) for o in self.human_order(s, []))
 
     def ex_node(self, s, seen):
@@ -814,10 +879,10 @@ class Solver:
 
     def explore(self, level, tier, budget, smart, trace=False, tail=6):
         """让试玩者打一关：不背解法、会记路。返回过没过、栽了几回、用了多少秒"""
-        s = Sim(level, tier, budget, None)
+        s = Sim(level, tier, budget, None, EX_THINK)
         nodes = [self.ex_node(s, [])]
         attempts, t, known, fresh, path, descend, guard = 0, EX_START, 0, 0, [], False, 0
-        name = lambda o: "技能" if isinstance(o, dict) else "(%d,%d)" % o
+        name = lambda o: "竿(%d,%d)" % o["skill"] if isinstance(o, dict) else "(%d,%d)" % o
         while True:
             guard += 1
             if guard > EX_LIMIT:
@@ -850,7 +915,7 @@ class Solver:
                 attempts += 1
                 t += EX_RETRY + known * EX_KNOWN + fresh * (EX_THINK + EX_JUMP)
                 if trace:
-                    why = "没处可去" if not c.available() else "眼前的东西都够不着（连击 %.0f，步数 %d）" % (c.combo, c.moves)
+                    why = "被影子追上了" if c.shadow_lost else ("步数用完" if c.moves <= 0 else "没处可去" if not c.available() else "眼前的东西都够不着（连击 %.0f，步数 %d）" % (c.combo, c.moves))
                     print("      第 %d 回：栽了，%d 步（走过 %d、新走 %d），%s；在 (%d,%d)；路线 %s" % (
                         attempts, len(path), known, fresh, why, c.pos[0], c.pos[1], " ".join(name(v) for v in path[-tail:])))
                 path.clear()
@@ -879,6 +944,45 @@ class Solver:
             nodes.append(self.ex_node(c, top["seen"]))
             descend = True
 
+    def stuck_lamps(self, s):
+        """钓叟会想拿竿收的灯：这会儿跳不到、踩着空格走也走不到的（木桩上的、洲上的、水那边的）。
+        够得着的、走得到的灯，人走过去拿就是了，拿竿收不占便宜（灯落上去本来就不扣步）"""
+        lamps = [c for c, k in s.things.items() if k in (LAMP, BIG)]
+        av = s.available()
+        walk = self.walk_static(s, lamps, 999)
+        return [t for t in lamps if t not in av and t not in walk]
+
+    def cane_short(self, s):
+        """钓叟的竿不够用了：剩下的木桩上的灯（只有竿收得走），比往后还能挑的几下还多。这是往多了算的（往后的灯都当能收到手），
+        说不够就真不够"""
+        if s.skill != SKILL_CANE:
+            return False
+        lamps = [c for c, k in s.things.items() if k in (LAMP, BIG)]
+        stumps = [t for t in lamps if not s.landable(t)]
+        if not stumps:
+            return False
+        land = len(lamps) - len(stumps)
+        now = s.picks_left if s.picks_left > 0 else (s.picks_total if s.skill_ready() else 0)
+        later = s.picks_total * ((s.charges + land) // s.cost)
+        return len(stumps) > now + later
+
+    def pick_options(self, s, same=True):
+        """穷举（找解法、量时机、量活路）的时侯挑格子的技能能对哪些格子放。两条限制，都是为了搜得完，而且不漏解：
+        钓叟只挑走也走不到的灯（stuck_lamps）——够得着的灯走过去拿就是了，拿竿收不占便宜；
+        一回挑两下的（钓叟、守夜人），第二下只挑排在头一下后面的格子——两下不分先后，反过来是同一个局面；
+        木桩上的灯彼此没差别（竿多远都够得着，人反正跳不到）：穷举时只认排在最前的那一座（same=False 时全都算——
+        量活路要数人真会走的每一条路，挑哪一座木桩在人眼里是两回事）"""
+        ts = s.skill_targets()
+        if s.skill == SKILL_CANE:
+            # 走也走不到的灯里，木桩上的灯彼此没差别（竿多远都够得着，人反正跳不到）：只留排在最前的那一座，
+            # 不然六座木桩两两配对，每撒一回局面就多出十几份
+            far = self.stuck_lamps(s)
+            stumps = sorted(t for t in far if not s.landable(t))
+            ts = [t for t in far if s.landable(t)] + (stumps[:1] if same else stumps)
+        if s.picks_left > 0 and s.last_pick is not None:
+            ts = [t for t in ts if t > s.last_pick]
+        return ts
+
     # ---- 活路（puzzle_solver._walk）：开头 depth 步的所有走法里，还能赢的占几成（鼓充满了放一下也算一种走法）
     def alive(self, level, tier, budget, depth, trace=False):
         acc = {"total": 0, "alive": 0}
@@ -903,7 +1007,7 @@ class Solver:
             self._walk(c, left - 1, acc, path + [t], trace)
         if s.skill_active() and not s.finished:
             if s.picks_tile():
-                for t in s.skill_targets():
+                for t in self.pick_options(s, same=False):
                     c = s.clone()
                     c.use_skill(t)
                     self._walk(c, left - 1, acc, path + ["技能(%d,%d)" % t], trace)
@@ -918,6 +1022,8 @@ class Solver:
             if s.won and trace and any(isinstance(p, str) for p in path):
                 print("      时机线：%s" % " ".join(path))
             return s.won
+        if self.cane_short(s):
+            return False                         # 钓叟的竿不够用了，往下怎么走都赢不了
         acc["states"] += 1
         if acc["states"] > acc["cap"]:
             acc["capped"] = True
@@ -939,7 +1045,7 @@ class Solver:
                 pairs |= acc["pairs"].get((c.key(), c.moves), set())
         if s.skill_active():
             if s.picks_tile():
-                ts = s.skill_targets()
+                ts = self.pick_options(s)
                 for t in ts:
                     c = s.clone()
                     c.use_skill(t)

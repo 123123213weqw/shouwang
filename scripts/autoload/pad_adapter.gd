@@ -1321,6 +1321,11 @@ func _follow_line(main: Node) -> Array:
 	if d.is_empty(): return []
 	return d.get("solution", []) if d.has("authored") else d.route
 
+## 一回挑两下的技能（钓叟收灯、守夜人点灯）只挑了一下就走：机器人要跳以前先把"选目标"收了。
+## 真游戏里收了就算用过了（main.aim_cancel → _finish_aim），充能这时候才清；没收的话人跳走了选目标还开着
+func _end_aim(main: Node) -> void:
+	if main.aiming != Main.Aim.NONE: main.aim_cancel()
+
 func _hop_more(main: Node, left: int) -> void:
 	if left <= 0 or main.current_deal.is_empty(): return
 	var route: Array = _follow_line(main)
@@ -2170,6 +2175,7 @@ func _autoplay_step(delta: float) -> void:
 		if tile != null:
 			route_tile = true
 			_auto_route_i += 1
+			_end_aim(main)                       # 钓叟收灯、守夜人点灯只挑了一下：先收了"选目标"，再跳（见 _end_aim）
 			if not tile.is_available:
 				# 引擎说这一跳跳不到：摆棋的模型和引擎对不上了，记下来，改用贪心走法接着走
 				_auto_broken += 1
@@ -2300,6 +2306,9 @@ func _live_sim(main: Node) -> BoardSim:
 			sim.skill_item = BoardGen.MAP_THINGS[level.pedlar_item]      # 货郎：担子里是关卡定的那一件
 		if sim.skill == BoardSim.SKILL_NET:
 			sim.net_pulls = maxi(int(ch.value), 1)                      # 渔娘：一回撒网挪几回（角色文件里的 value）
+		if sim.skill == BoardSim.SKILL_CANE or sim.skill == BoardSim.SKILL_LIGHT:
+			sim.skill_picks_total = maxi(int(ch.value), 1)              # 钓叟收灯、守夜人点灯：一回挑几下（角色文件里的 value = 2）
+			if main.aiming != Main.Aim.NONE: sim.skill_picks_left = main.aim_left   # 正选到一半：还剩几下没挑
 	sim.wind = main.wind_dir
 	sim.wind_bonus = main.ruleset.wind_bonus if main.ruleset != null else 0.0
 	sim.wind_penalty = main.ruleset.wind_penalty if main.ruleset != null else 0.0
@@ -2350,7 +2359,7 @@ func _is_skill_step(main: Node, i: int) -> bool:
 func _use_skill_at(main: Node, t: Tile) -> String:
 	if not main.can_use_skill(): return "技能现在放不了（菜单开着，或者新手卡片开着）"
 	if not main.active_control.is_charged: return "技能没充满"
-	main.trigger_active_effect()
+	main.trigger_active_effect()                                  # 钓叟收灯、守夜人点灯一回挑两下：第二下的时候已经进了"选目标"，这一下什么都不做
 	if main.aiming == Main.Aim.NONE: return ""                   # 不挑格子的技能：按下就放了
 	if t == null or not main.aim_list.has(t):
 		main.aim_cancel()
@@ -2620,6 +2629,7 @@ func debug_puzzle_hop(x: int, y: int) -> String:
 	var t: Tile = main.tile_at_cell(_pz_cell(main, x, y))
 	if t == null: return "没有 (%d, %d) 这一格" % [x, y]
 	if main.character.is_jumping: return "busy: still jumping"
+	_end_aim(main)                           # 钓叟收灯、守夜人点灯只挑了一下：先收了"选目标"，再跳
 	var cell: Vector2i = main.to_cell(t.global_position)
 	_pz_before = _live_sim(main)
 	_pz_predict = _live_sim(main)
