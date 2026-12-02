@@ -17,6 +17,7 @@
 #   SW_RENDERER   用哪种方式渲染（见下面 RENDER 那一段）   默认 gl
 #   SW_GPU        SW_RENDERER=nvidia 时用第几块显卡。这台机器上别设（编号 1 是软件渲染，编号 2 起不来）
 #   SW_DEBUG_PORT / SW_SNAP   游戏里调试遥控的端口、截图的临时文件（原样传给游戏）
+#   SW_UI_LAB      标题页看哪一个：0 是原来那一列按钮（默认，见下面"标题页"那一段），2 是长卷，1 / 3 是另外两版试验稿
 # 只停这个实例自己上一次启动的游戏，不动别人的
 G="${SW_GODOT:-$HOME/apps/godot/Godot_v4.7.2-stable_linux.x86_64}"   # 位置可以用 SW_GODOT 改
 [ -x "$G" ] || { echo "找不到 Godot：$G（用 SW_GODOT 指定，或者放到 ~/apps/godot/ 下）"; exit 1; }
@@ -33,6 +34,11 @@ AUDIO=""
 [ -n "${SW_AUDIO:-}" ] && AUDIO="--audio-driver $SW_AUDIO"
 # Godot 要多找的动态库（比如装在自己目录里的 Vulkan 加载库）
 [ -n "${SW_LD_LIBRARY_PATH:-}" ] && export LD_LIBRARY_PATH="$SW_LD_LIBRARY_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# 标题页平时是一张长卷（scripts/uis/lab/lab_scroll.gd）。测试的这一套脚本（各份步骤、量棋盘、过关流程、录像……）都是从
+# 原来那一列按钮进的（click_btn PlayButton），长卷挂着的时候那列按钮是藏着的：标题页换成长卷以后这批测试全卡在第一步，
+# 有一阵子没真跑过（2026-12-02 发现）。所以测试启动默认看原来那个标题页（SW_UI_LAB=0）。
+# 要看长卷的自己带着 SW_UI_LAB=2（tools/playtest/steps_lab_*.txt，agent.sh drive / smoke 认得文件名会带上；录像的脚本自己设了）
+export SW_UI_LAB="${SW_UI_LAB:-0}"
 PROJECT="${1%/}"
 RUN="${SW_RUN:-$HOME/shouwang-run}"
 LOG="${SW_LOG:-/tmp/shouwang_run.log}"
@@ -101,4 +107,4 @@ for i in $(seq 1 20); do
 	sleep 0.5
 done
 [ -n "$pid" ] && echo "$pid" > "$RUN/game.pid"
-echo "已启动 $PROJECT：显示 :$disp，${SW_RENDERER:-gl}，渲染线程 $THREADS，调试端口 ${SW_DEBUG_PORT:-9878}${SW_AUDIO:+，音频 $SW_AUDIO}"
+echo "已启动 $PROJECT：显示 :$disp，${SW_RENDERER:-gl}，渲染线程 $THREADS，调试端口 ${SW_DEBUG_PORT:-9878}${SW_AUDIO:+，音频 $SW_AUDIO}，标题页 $([ "$SW_UI_LAB" = 0 ] && echo 原来那一列按钮 || echo "试验稿第 $SW_UI_LAB 版")"

@@ -6,7 +6,9 @@ extends Node
 # 开场动画照旧播：它把标题页的标志从暗里亮出来，最后把菜单淡入；长卷其余的内容跟着那一次淡入一起出来（UiLabBase.showing）。
 #
 # 另外两版试验稿留着没删，平时不露面：一 · 提灯（lab_lantern.gd）、三 · 跳格子（lab_hops.gd）。环境变量 SW_UI_LAB=1 或 3
-# 起来就打开那一版，左上角有换版的那几个字（F6 也轮着换）。
+# 起来就打开那一版，左上角有换版的那几个字（F6 也轮着换）；SW_UI_LAB=2 起来就是长卷（和平常一样）。
+# SW_UI_LAB=0 是反过来：开机起就不挂，看原来那个标题页——测试的那一套脚本（各份步骤、量棋盘、过关流程……）都是从
+# 原来那一列按钮进的（click_btn PlayButton），长卷挂着的时候那列按钮是藏着的；tools/playtest/launch_v100.sh 默认带着它
 #
 # 调试遥控：
 #   call autoload/ui_lab.gd debug_state
@@ -24,6 +26,7 @@ const TITLE := 2                  # 标题页用的是第几版
 
 var lab: UiLabBase = null
 var _want := 0                    # 环境变量 SW_UI_LAB 指定的第几版（0 是没指定）：只在头一回挂上去的时侯管用
+var _never := false               # 环境变量 SW_UI_LAB=0：开机起就不挂，看原来那个标题页（换了一幕也不挂；调试遥控 debug_open 照旧能挂上）
 var _hold := false                # 调试遥控摘下来了（debug_open 0）：这个标题页不再自己挂回去
 var _seen: Node = null            # 上回见到的标题页：换了一个就解除上一条
 var _rec: AudioEffectRecord       # 录声音：挂在主总线上的一个录音效果
@@ -34,8 +37,11 @@ var _rec_path := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var want := OS.get_environment("SW_UI_LAB")
-	if want != "" and want.is_valid_int():
-		_want = clampi(int(want), 0, VERSIONS.size())
+	if want.is_valid_int():
+		if int(want) == 0:
+			_never = true
+		else:
+			_want = clampi(int(want), 0, VERSIONS.size())
 
 
 func _process(delta: float) -> void:
@@ -45,7 +51,7 @@ func _process(delta: float) -> void:
 	if scene != _seen:
 		_seen = scene
 		_hold = false
-	if lab == null and scene != null and not _hold:
+	if lab == null and scene != null and not _hold and not _never:
 		# 标题页出来了（开机第一幕、从游戏里回来都算），还没挂上：挂上
 		var n := _want if _want > 0 else TITLE
 		_want = 0
