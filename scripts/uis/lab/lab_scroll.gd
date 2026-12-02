@@ -18,6 +18,11 @@ class_name LabScroll extends UiLabBase
 ##   两头的箭头         翻得到的那一头一明一暗，写着那一页叫什么
 ##   圈旁边的提示       朱笔圈到哪一项，圈旁边就写怎么确认：点一下（触屏、电脑）还是按 A（掌机）
 ## 键盘还能不用鼠标：上下键（Tab）一项一项挪，回车盖章；电脑上滚轮也能翻页
+##
+## 交互教程只教一次（每种设备各一回）：用现在这种设备翻过一回页、盖过一回章，就算会了，记进存档
+##（Game.tutorial_seen，键是 title_touch / title_desktop / title_pad，同游戏里别的新手教程）。会了以后那一层整个淡出去：
+## 卷首底下那句"怎么甩"和会动的示范、圈旁边的"怎么确认"、底下一条操作提示都不再出来；两头的箭头和朱笔的圈留着。
+## 换了一种设备在用（触屏 → 手柄），那一种还没学过，就照旧教它的那一套。演示（demo）不算、也不记。
 
 const BORDER := preload("res://assets/sprites/ui/nine-patch-border.png")
 const S_BRUSH := preload("res://assets/audio/sfx/ui_lab/Ui_Brush.wav")
@@ -32,6 +37,7 @@ const SEC_WAYS := 2
 const SEC_FRIENDS := 3
 const N := 4
 const SEC_NAMES := ["难度", "卷首", "去处", "同伴"]     # 两头的箭头上写的
+const TEACH_KEY := ["title_touch", "title_desktop", "title_pad"]     # 这种设备的交互教过了没有：记在存档的新手教程里（Game.tutorial_seen）
 
 var pos := 1.0                 # 卷到了第几段（小数：1.0 是题签在画面正中）
 var vel := 0.0                 # 每秒走几段
@@ -52,6 +58,12 @@ var _scrolled := false                   # 翻过页了没有（没翻过就在�
 var _gesture_t := 0.0                    # 示范的动画走到哪儿了
 var _kfocus := -1                        # 键盘走着焦点：_kfocus_sec 那一段的第几项（-1 是没有）
 var _kfocus_sec := -1
+var _press_section := 1                 # 按下去的时侯卷停在第几段（松手以后换了一段，就算翻过页）
+var _turned := false                    # 这一回用现在这种设备翻过页了
+var _stamped := false                   # 这一回用现在这种设备盖过章了
+var _dev_seen := -1                     # 上面两个数的是哪一种设备的（换了设备重新数）
+var _teach := 1.0                       # 教程露着几分（0 到 1，慢慢淡）
+var _teach_hold := -1                   # 调试：硬性规定教不教（-1 平时那样，0 不教，1 教）
 var _moon := 1.0               # 月亮现在圆到几分
 var _time := 0.0
 var _saved: Ruleset
@@ -204,6 +216,17 @@ func _tick(delta: float) -> void:
 	if roundf(pos) != 1.0:
 		_scrolled = true
 	_place_logo()
+	# 换了一种设备在用：翻过页、盖过章重新数（每一种设备的教程是分开教的）
+	if dev != _dev_seen:
+		_dev_seen = dev
+		_turned = false
+		_stamped = false
+		_scrolled = false
+	# 会了：用现在这种设备翻过一回页、盖过一回章，记进存档，这一种设备以后不再教
+	if not _demo_on and _turned and _stamped and not _learned():
+		Game.tutorial_mark(TEACH_KEY[clampi(dev, 0, TEACH_KEY.size() - 1)])
+	_teach = move_toward(_teach, 0.0 if _learned() else 1.0, delta / 0.6)
+	teaching = _teach
 	# 画在卷上的东西跟着卷走：月亮画在难度那一段的上头
 	_water("scroll", pos * _sw / size.y)
 	_water("moon_at", Vector2((size.x / 2.0 - _sw / 2.0 - pos * _sw + _sw * 0.5) / size.x, 0.115))
@@ -339,9 +362,6 @@ func _lab_draw() -> void:
 				_line(SEC_MOON, 0.5, 0.745 + 0.045 * i, lines[i], 24, 0.8)
 	# ---- 题签
 	if _visible(SEC_TITLE):
-		_line(SEC_TITLE, 0.5, 0.60, _how_to_scroll(), 24, 0.6 + 0.4 * _hint)     # 标志是标题页原来那个，跟着卷走（见 _place_logo）
-		if not _scrolled and absf(pos - 1.0) < 0.08:
-			_draw_gesture()                           # 还没翻过页：底下做个示范
 		_line(SEC_TITLE, 0.33, 0.80, "纪录", 36)
 		_line(SEC_TITLE, 0.67, 0.80, "设置", 36)
 	# ---- 去处：竖排的两个字
@@ -394,9 +414,16 @@ func _lab_draw() -> void:
 			_draw_edge(false, SEC_NAMES[here - 1])
 		if here < N - 1:
 			_draw_edge(true, SEC_NAMES[here + 1])
-	# ---- 圈旁边：怎么确认
+
+
+## 教程那一层（T，会了以后整层淡出去）：卷首底下那句"怎么甩"和会动的示范、圈旁边的"怎么确认"、底下一条操作提示。
+## 画它的时侯 L 指着 T（见 UiLabBase._draw_teach_layer），所以照旧写 L.draw_…、text(…)
+func _lab_draw_teach() -> void:
+	if absf(pos - 1.0) < 0.08:                         # 卷首在正中附近才说"怎么甩"（标志是标题页原来那个，跟着卷走）
+		_line(SEC_TITLE, 0.5, 0.60, _how_to_scroll(), 24, 0.6 + 0.4 * _hint)
+		if not _scrolled:
+			_draw_gesture()                           # 还没翻过页：底下做个示范
 	_draw_focus_pill()
-	# ---- 底下一条操作提示（照手上正用着的设备说）
 	draw_hint_strip(_hints())
 
 
@@ -540,6 +567,7 @@ func _draw_roller(left: bool) -> void:
 # ================================================================ 按下、松开
 
 func _lab_press() -> void:
+	_press_section = _section()
 	_drag = true
 	_last = pointer
 	_press_item = _hit(pointer)
@@ -558,10 +586,45 @@ func _lab_release() -> void:
 	# 甩出去：按松手那一下的速度估能走到哪儿，停到最近的一段
 	var guess := pos + signf(vel) * 0.6 if absf(vel) > 0.55 else pos
 	_target = clampf(roundf(guess), 0.0, float(N - 1))
+	if _target != float(_press_section):
+		_turned = true                                  # 松手以后换了一段：翻过页了
 
 
 func _moved() -> void:
 	_kfocus = -1                                   # 指针动了：焦点跟着指针走，键盘走的那个不要了
+
+
+## 这一进来先把教程的透明度放对：会了的直接是收着的，别先闪一下再淡出去
+func _ready() -> void:
+	super()
+	_dev_seen = dev
+	_teach = 0.0 if _learned() else 1.0
+	teaching = _teach
+
+
+## 这种设备的交互教过了没有（存档里记着）。演示的时侯、调试遥控 debug_teach 规定了的时侯不算
+func _learned() -> bool:
+	if _demo_on or _teach_hold == 1:
+		return false
+	if _teach_hold == 0:
+		return true
+	return bool(Game.tutorial_seen.get(TEACH_KEY[clampi(dev, 0, TEACH_KEY.size() - 1)], false))
+
+
+## 演示：教程从头教一遍（存档里记没记过都教），演示里做的事不算数
+func demo() -> void:
+	super()
+	_turned = false
+	_stamped = false
+	_scrolled = false
+	_teach = 1.0
+	teaching = 1.0
+
+
+## 给调试遥控用：call autoload/ui_lab.gd call_lab debug_teach 0（不教）/ 1（教）/ -1（看存档）
+func debug_teach(on: int) -> String:
+	_teach_hold = clampi(on, -1, 1)
+	return "RESULT 教程：%s" % state()
 
 
 ## 卷现在停在第几段（四舍五入）
@@ -629,6 +692,8 @@ func _step(d: int, by_keys := false) -> void:
 	_target = clampf(from + float(d), 0.0, float(N - 1))
 	vel = 0.0
 	_hint = maxf(_hint - 0.5, 0.0)
+	if not _demo_on and int(roundf(_target)) != _section():
+		_turned = true                                  # 键盘、滚轮、手柄的按键翻过去一段：翻过页了
 	if by_keys:
 		var to := int(roundf(_target))
 		var list := _section_items(to)
@@ -649,6 +714,8 @@ func _fire(id: String) -> void:
 	if it.is_empty():
 		return
 	_sfx(S_STAMP, -1.0)
+	if not _demo_on:
+		_stamped = true
 	_stamp = {"at": Vector2(_sx(it.cx), it.y), "char": str(it.text).substr(0, 1), "t": 0.0}
 	match id:
 		"campaign": _stamp.do = _pick_way.bind(Game.GameMode.CAMPAIGN)
@@ -689,8 +756,8 @@ func _return() -> void:
 
 
 func state() -> String:
-	return super() + " 卷到第%.2f段 速度%.2f 要停在%.1f 拖着=%s 停在=%s 挑的路=%d 翻过页=%s 键盘焦点=%d" % [
-		pos, vel, _target, _drag, _focus, _mode, _scrolled, _kfocus]
+	return super() + " 卷到第%.2f段 速度%.2f 要停在%.1f 拖着=%s 停在=%s 挑的路=%d 翻过页=%s 键盘焦点=%d 教程露=%.2f（这种设备会了=%s，翻过=%s 盖过=%s）" % [
+		pos, vel, _target, _drag, _focus, _mode, _scrolled, _kfocus, _teach, _learned(), _turned, _stamped]
 
 
 # ================================================================ 演示
