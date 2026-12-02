@@ -265,6 +265,11 @@ func _which_device_go(event: InputEvent, now: float) -> void:
 	elif event is InputEventMouseMotion or event is InputEventMouseButton:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:          # 触屏模拟出来的鼠标不算
 			return
+		# 接着手柄的时侯，手柄适配层（PadAdapter）每一帧都推一个"鼠标挪到了虚拟光标那儿"：它自己合成的，只说位置、
+		# 没有挪动量。真鼠标只有真挪了才有事件，带着挪动量。不带挪动量的不拿来认设备：不然掌机上摇杆一松、
+		# 刚按过的键过去半秒多，提示就自己跳成"鼠标 · 键盘"，"会了"还记到电脑名下、手柄的那一回又从头教（2026-12-02）
+		if event is InputEventMouseMotion and (event as InputEventMouseMotion).relative == Vector2.ZERO:
+			return
 		if now - _pad_at < 0.6 or _stick_active():
 			dev = Dev.PAD
 		else:
@@ -296,20 +301,88 @@ func debug_keycode(name: String) -> String:
 	return "RESULT 键名 %s → 键码 %d" % [name, OS.find_keycode_from_string(name)]
 
 
-## 给调试遥控用：call autoload/ui_lab.gd call_lab debug_device touch（或 desktop、pad、auto）。auto 是回到跟着输入认
+## 给调试遥控用：call autoload/ui_lab.gd call_lab debug_device touch（或 desktop、pad、auto、keep）。
+## auto 是回到跟着输入认（重新猜现在是哪种）；keep 也是回到跟着输入认，但先留着现在认的这一个——
+## 服务器上没有手柄，一猜只能是电脑，要验掌机上的情形得从"手柄"起步（见 debug_device_check）
 func debug_device(which: String) -> String:
-	_dev_forced = which != "auto"
 	var was := dev
 	match which:
-		"touch": dev = Dev.TOUCH
-		"desktop": dev = Dev.DESKTOP
-		"pad": dev = Dev.PAD
-		"auto": dev = _guess_dev()
-		_: return "不认识 %s（touch、desktop、pad、auto）" % which
+		"touch":
+			_dev_forced = true
+			dev = Dev.TOUCH
+		"desktop":
+			_dev_forced = true
+			dev = Dev.DESKTOP
+		"pad":
+			_dev_forced = true
+			dev = Dev.PAD
+		"auto":
+			_dev_forced = false
+			dev = _guess_dev()
+		"keep":
+			_dev_forced = false
+		_:
+			return "不认识 %s（touch、desktop、pad、auto、keep）" % which
 	if dev != was:
 		_device_changed()
 	redraw()
 	return "RESULT 提示按「%s」显示%s" % [device_name(), "" if _dev_forced else "（跟着输入换）"]
+
+
+## 自动测试用（tools/playtest/steps_lab_enter.txt 调它）：验"认设备"的几条规矩，结论给 RESULT。调完设备和原来一样
+##   接着手柄、摇杆松着、刚按过的键也过去一会儿了：手柄适配层每一帧推的那个鼠标挪动（只有位置、没有挪动量）不该把提示跳走
+##   真鼠标挪了一下（带着挪动量）：跳到"鼠标 · 键盘"；之后适配层推的那一种照旧不动它
+##   触屏模拟出来的鼠标：不算
+func debug_device_check() -> String:
+	var problems: Array[String] = []
+	var was := dev
+	var was_forced := _dev_forced
+	var was_at := _pad_at
+	_dev_forced = false
+	dev = Dev.PAD
+	_pad_at = -10.0                                     # 刚按过的键早就过去了（服务器上摇杆也是松着的）
+	var sync := InputEventMouseMotion.new()             # 手柄适配层每帧推的那一种（同 PadAdapter._push_motion）
+	sync.position = Vector2(500.0, 400.0)
+	sync.global_position = sync.position
+	_which_device(sync)
+	if dev != Dev.PAD:
+		problems.append("接着手柄、摇杆松着，适配层推的鼠标挪动把提示跳成了「%s」" % device_name())
+	var real := InputEventMouseMotion.new()             # 真鼠标挪了一下
+	real.position = Vector2(503.0, 400.0)
+	real.global_position = real.position
+	real.relative = Vector2(3.0, 0.0)
+	_which_device(real)
+	if dev != Dev.DESKTOP:
+		problems.append("真鼠标挪了，提示没跳到「鼠标 · 键盘」（还是「%s」）" % device_name())
+	_which_device(sync)
+	if dev != Dev.DESKTOP:
+		problems.append("没碰别的，提示自己变了（「%s」）" % device_name())
+	sync.device = InputEvent.DEVICE_ID_EMULATION       # 触屏模拟出来的鼠标
+	_which_device(sync)
+	if dev != Dev.DESKTOP:
+		problems.append("触屏模拟出来的鼠标挪动把提示跳成了「%s」" % device_name())
+	dev = was
+	_dev_forced = was_forced
+	_pad_at = was_at
+	redraw()
+	if problems.is_empty():
+		return "RESULT 认设备：通过"
+	return "RESULT 认设备：没过，%d 处：%s" % [problems.size(), "；".join(problems)]
+
+
+## 自动测试用（tools/playtest/steps_lab_enter.txt）：从原来的页面（纪录、设置、对战面板）按"返回"回到长卷以后调，
+## 这一层得接回来了：没让出去、露着、遮罩收了、原来那一列按钮重新藏起来。结论给 RESULT
+func debug_back_check() -> String:
+	var problems: Array[String] = []
+	if away:
+		problems.append("还让着原来的页面")
+	if not is_visible_in_tree():
+		problems.append("这一层还藏着")
+	if swapping:
+		problems.append("遮罩还没收完")
+	if is_instance_valid(scene) and scene.buttons_container.visible:
+		problems.append("原来那一列按钮还露着")
+	return "RESULT 回到长卷：通过" if problems.is_empty() else "RESULT 回到长卷：没过，%s" % "；".join(problems)
 
 
 func _input(event: InputEvent) -> void:
