@@ -41,7 +41,8 @@
 #   pull <前缀>             把 V100 上这个标签的截图取回来（文件名以 <前缀>_ 开头的）
 #   stop                    只停掉这个标签在 V100 上的游戏
 #   clean                   停掉并删掉 V100 上这个标签的目录（做完以后一定要执行，base 不用删）
-#   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1 → 四档的规矩自检 →
+#   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1 →
+#                             标题页（长卷：真正进游戏、认设备、存档读不出来、教一次、提示） → 四档的规矩自检 →
 #                             四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 →
 #                             关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 →
 #                             谜题关的道具（真游戏）→ 不动脑必输（真游戏） → 试玩入口，
@@ -109,11 +110,16 @@ export SW_STAGE="${SW_STAGE:-}"              # 游戏里背景的布局：1 长�
 export SW_START_LEVEL="${SW_START_LEVEL:-}"  # 试玩：直接从第几关打起（SW_START_LEVEL=13）。这种局不记成绩、不解锁角色
 export SW_TRANSITION="${SW_TRANSITION:-}"    # 换关过渡的样式：不写是平时用的墨迹晕开（ink）；random 是随机（河灯、石阶、水车、墨迹里每次抽一种）；
                                              # tiles 是原来的石砖墙；别的见 scripts/uis/transitions/。不写存档
+# 标题页平时是一张长卷，可是老的这一批测试都是从原来那一列按钮进的（click_btn PlayButton）：测试启动默认看原来那个标题页
+#（SW_UI_LAB=0，见 launch_v100.sh）。步骤文件是长卷自己的（tools/playtest/steps_lab_*.txt）才看长卷（SW_UI_LAB=2）。
+# 自己给了 SW_UI_LAB 的以给的为准
+export SW_UI_LAB="${SW_UI_LAB:-}"
+case "$2" in drive|smoke) case "${3:-}" in *steps_lab_*.txt) export SW_UI_LAB="${SW_UI_LAB:-2}" ;; esac ;; esac
 pull() {
 	mkdir -p "$OUT"
 	rsync -a -e "$SSH" --include "${1}_*" --exclude '*' "$HOST:$REMOTE/shots/" "$OUT/" && echo "截图已取回到 ${OUT}（文件名以 ${1}_ 开头）"
 }
-ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION SW_START_LEVEL=$SW_START_LEVEL"
+ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION SW_START_LEVEL=$SW_START_LEVEL SW_UI_LAB=$SW_UI_LAB"
 BIN="$REMOTE/shouwang.x86_64"
 # 服务器上跑测试的脚本（tools/playtest/*_v100.sh、rc.sh）。以前只在 setup 的时侯传一回，本地改了要再跑一遍 setup 才生效，
 # 忘了的话跑的还是旧的（2026-11-27 改过关流程的脚本就这样跑过一回旧的）。所以现在每回要用之前都先传一遍
@@ -372,6 +378,12 @@ REMOTE_SH
 		for step in import boards "flow campaign" "flow endless" aspect mechanics "auto campaign 1"; do
 			echo "========== $step =========="
 			"$0" "$TAG" $step || { echo "RESULT 完整回归：没过，停在「$step」"; exit 1; }
+		done
+		# 标题页是一张长卷（steps_lab_*：agent.sh 认得文件名，带着 SW_UI_LAB=2 跑；别的测试看原来那一列按钮）：真正进游戏——
+		# 巡夜、长夜、玩过一局对战以后——认设备、存档读不出来、纪录 / 设置 / 对战的交接；教一次；三样设备的提示和键盘那一路
+		for f in lab_enter lab_teach lab_hints; do
+			echo "========== 标题页（长卷）：$f =========="
+			env SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive "tools/playtest/steps_$f.txt" "$f" || { echo "RESULT 完整回归：没过，停在「标题页（长卷）：$f」"; exit 1; }
 		done
 		# 四档的规矩在游戏里的样子（旗子、蜡烛、放灯、灯灭、重来按钮），每一档各跑一遍
 		for t in easy normal hard extreme; do

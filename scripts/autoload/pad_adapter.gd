@@ -753,6 +753,30 @@ func debug_pick_character(index: int) -> String:
 	SceneManager.load_game()
 	return "picked card %d (%s), loading game" % [index, card.resource.character_name]
 
+## 自动测试用（tools/playtest/steps_lab_enter.txt）：进了游戏以后核对这一局是按哪个去处开的，结论给 RESULT。
+## want 是 campaign（巡夜）、endless（长夜）或 versus（对战）：巡夜、长夜要对得上、而且不是对战（Game.versus 是空的、
+## 场上没挂对战的玩法）；对战要有对战的玩法。在长卷上挑去处那一步以前没记进 Game，这儿就是查这个
+func debug_run_check(want: String) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 进游戏（%s）：没过，现在不在游戏里" % want
+	var problems: Array[String] = []
+	var said := "长夜" if Game.game_mode == Game.GameMode.ENDLESS else "巡夜"
+	if want == "versus":
+		if Game.versus == "" or main.versus == null:
+			problems.append("挑的是对战，开出来的不是对战（Game.versus=%s）" % Game.versus)
+	else:
+		if want == "campaign" and Game.game_mode != Game.GameMode.CAMPAIGN:
+			problems.append("挑的是巡夜，开出来是%s（Game.game_mode=%d）" % [said, Game.game_mode])
+		if want == "endless" and Game.game_mode != Game.GameMode.ENDLESS:
+			problems.append("挑的是长夜，开出来是%s（Game.game_mode=%d）" % [said, Game.game_mode])
+		if Game.versus != "" or main.versus != null:
+			problems.append("开着对战（Game.versus=%s）" % Game.versus)
+	if not problems.is_empty():
+		return "RESULT 进游戏（%s）：没过，%s" % [want, "；".join(problems)]
+	if want == "versus":
+		return "RESULT 进游戏（versus）：通过（开的是%s）" % VersusBase.NAMES.get(Game.versus, "?")
+	return "RESULT 进游戏（%s）：通过（开的是%s，不是对战，第 %d 关）" % [want, said, main.current_level_index + 1]
+
 func debug_state() -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game (scene has no Main node)"
@@ -2034,6 +2058,49 @@ func debug_save_peek() -> String:
 	var data = JSON.parse_string(text)
 	if typeof(data) != TYPE_DICTIONARY: return "存档读不出来：%s" % text.left(80)
 	return "存档里记的：难度 %s，开场 %s" % [str(data.get("ruleset")), str(data.get("opening"))]
+
+## 自动测试用（tools/playtest/steps_lab_enter.txt）：存档读不出来的时侯标题页还能不能用（在标题页上调）。
+## 拿一个临时的存档路径，写半截进去再读：得当没有存档接着走——角色按默认的解锁、难度读得进来，坏文件挪到一边留着；
+## 最后把存档路径换回真的那一个、重读一遍，临时的文件都删掉。结论给 RESULT。
+## 读的时候真报了错的话这一段走不完，日志里有 SCRIPT ERROR，步骤脚本照样判没过
+func debug_save_broken_check() -> String:
+	var problems: Array[String] = []
+	var real: String = Game.save_path
+	var temp := "user://savegame.broken_test"
+	Game.save_path = temp
+	_remove_user_files("savegame.broken_test")
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	file.store_string('{"characters": ["night"], "master_value": 0.5, "best_records": {')
+	file.close()
+	Game.load()
+	var stashed := 0
+	for f in DirAccess.get_files_at("user://"):
+		if not f.begins_with("savegame.broken_test"):
+			continue
+		if f.contains("坏了"):
+			stashed += 1
+		else:
+			problems.append("坏文件还占着存档的位置（%s）" % f)
+	if stashed != 1:
+		problems.append("坏文件没有挪到一边留着（找到 %d 个）" % stashed)
+	var defaults: Array[CharacterResource] = Game.characters.filter(func(a: CharacterResource): return not a.locked)
+	if Game.unlocked_characters != defaults:
+		problems.append("角色没有按默认的解锁（%d 个）" % Game.unlocked_characters.size())
+	if Game.rulesets.is_empty() or Game.ruleset == null:
+		problems.append("难度没有读进来")
+	Game.save_path = real
+	Game.load()
+	_remove_user_files("savegame.broken_test")
+	if problems.is_empty():
+		return "RESULT 存档读不出来：通过（当没有存档接着走，坏文件挪到一边留着）"
+	return "RESULT 存档读不出来：没过，%s" % "；".join(problems)
+
+
+## 删掉用户数据目录里名字以 prefix 开头的文件（测试留下的临时文件）
+func _remove_user_files(prefix: String) -> void:
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with(prefix):
+			DirAccess.remove_absolute("user://" + f)
 
 ## 排查用：核对"测试里临时指定的不写进存档"。要在带着 SW_RULESET、SW_OPENING 起的一局里、有过别的保存动作以后调
 func debug_save_check() -> String:

@@ -732,9 +732,13 @@ func _fire(id: String) -> void:
 		_sfx(S_UNROLL, -3.0)
 
 
-## 挑了去处：卷轴自己滚到"同伴"那一段
+## 挑了去处：卷轴自己滚到"同伴"那一段。去处同时记进 Game（同原版的 start_run，见 TitleControl.choose_run）：
+## 进游戏的时侯 main.gd 读它才知道开的是巡夜还是长夜；算它刚玩过一局对战，也把对战清掉。
+## 以前只记在这一层自己的 _mode 里，长夜开出来是巡夜，玩过对战再挑巡夜开出来还是对战（2026-12-02）
 func _pick_way(mode: int) -> void:
 	_mode = mode
+	if is_instance_valid(scene):
+		scene.choose_run(mode)
 	_target = float(SEC_FRIENDS)
 	_hint = 0.0
 	_sfx(S_UNROLL, -3.0)
