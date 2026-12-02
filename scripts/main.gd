@@ -3,17 +3,18 @@ class_name Main extends Node3D
 @onready var grid: Grid = $Grid
 @onready var character: Character = $Character
 @onready var camera_3d: Camera3D = $Camera3D
-@onready var combo_label: Label = $CanvasLayer/Control/ComboControl/ComboLabel
-@onready var combo_control: ComboControl = $CanvasLayer/Control/ComboControl
+@onready var hud: Hud = $CanvasLayer/Hud             # 关卡里那一层界面。界面上的一切都从它拿，这儿不写界面的路径
+@onready var combo_label: Label = hud.combo_control.combo_label
+@onready var combo_control: ComboControl = hud.combo_control
 @onready var colors: Colors = $Colors
-@onready var score_label: Label = $CanvasLayer/Control/Control/ScoreLabel
-@onready var level_label: Label = $CanvasLayer/Control/LevelLabel
+@onready var score_label: Label = hud.score_label
+@onready var level_label: Label = hud.level_label
 @onready var character_moves_left_label: Label3D = $Character/SpriteContainer/CharacterMovesLeftLabel
-@onready var unlock_control_container: UnlockControlContainer = $CanvasLayer/Control/UnlockControlContainer
-@onready var final_score_control: FinalScoreControl = $CanvasLayer/Control/FinalScoreControl
-@onready var pause_menu: Control = $CanvasLayer/Control/Menu
-@onready var hud_return_button: Button = $CanvasLayer/Control/HudReturnButton
-@onready var leader_board_container_control: LeaderBoardContainerControl = $CanvasLayer/Control/FinalScoreControl/LeaderBoardContainerControl
+@onready var unlock_control_container: UnlockControlContainer = hud.unlock_control_container
+@onready var final_score_control: FinalScoreControl = hud.final_score_control
+@onready var pause_menu: Control = hud.pause_menu
+@onready var hud_return_button: Button = hud.hud_return_button
+@onready var leader_board_container_control: LeaderBoardContainerControl = hud.leader_board_container_control
 @onready var water: MeshInstance3D = $Water
 
 const FISH = preload("res://scenes/fish.tscn")
@@ -97,7 +98,9 @@ var twist_hold := false              # 排查用：让更鼓和影子都停住�
 var twist_failed := false            # 这一关是不是因为更鼓、追影没守住的：是的话时钟都停下，等结算面板出来
 var fail_title := ""                 # 结算面板标题上写的原因（"更鼓响了"、"被影子追上了"）。空就是平时的"灯火暗了"
 var practice := false                # 试玩局（SW_START_LEVEL 直接从某一关开起）：不记成绩、不解锁角色
-var rule_hud: RuleHud                # 右上角的旗子（风向）和蜡烛（夜巡）：规矩打开了才看得见
+var rule_hud: RuleHud:               # 右上角那一行规矩：更鼓（关卡带的）、旗子（风向）、蜡烛（夜巡）。场景里的节点，_ready 里接上
+	get:
+		return hud.rule_row
 var pause_stepper: DifficultyStepper # 暂停菜单里的"难度 ‹ 中等 ›"：点一下换一档
 var over_stepper: DifficultyStepper  # 没过的结算面板上的"‹ 困难 ›"
 var over_note: Label                 # 结算面板标题下面的一行小字：现在的难度、还能再守几次
@@ -194,8 +197,8 @@ var current_level: LevelResource
 var available_upgrades : Array[ObjectResource]
 
 @export_category("Actions")
-@onready var active_control: ActiveControl = $CanvasLayer/Control/ActiveControl
-@onready var menu: SettingsMenu = $CanvasLayer/Control/Menu      # 暂停菜单（Esc）。它并不真的暂停游戏，只是挡在前面
+@onready var active_control: ActiveControl = hud.active_control
+@onready var menu: SettingsMenu = hud.pause_menu      # 暂停菜单（Esc）。它并不真的暂停游戏，只是挡在前面
 var is_free_move := false
 var tutorial: Tutorial           # 新手教程（放在界面层的最上面）
 
@@ -220,7 +223,7 @@ func _ready() -> void:
 	tutorial = Tutorial.new()
 	tutorial.name = "Tutorial"
 	tutorial.main = self
-	$CanvasLayer/Control.add_child(tutorial)
+	hud.add_overlay(tutorial)
 	hud_return_button.icon = Tutorial.icon_texture(hud_return_button.icon)
 	hud_return_button.pressed.connect(_open_pause_menu)
 	for overlay in [pause_menu, final_score_control, tutorial.card, SceneManager.scene_transition_control]:
@@ -696,6 +699,11 @@ func gain_credits():
 			spawn_fish()
 			credits += 5.0
 			
+## 收一盏灯该放收灯梯子（Fish.LOOT_LADDER）的第几级：它要是让连击加一，就按加一以后的那一级——连击到几，声音就强到几级，
+## 满堂以后一直是最高一级；不让连击加一的（放出去的灯）按现在的连击。至少是第一级
+func loot_step(raises_combo: bool) -> int:
+	return clampi(combo + (1 if raises_combo else 0), 1, Fish.LOOT_LADDER.size())
+
 ## 收走一盏灯或一件道具。where 是它所在的那一格；不给就是主角脚下那一格（水车、钓竿隔空收走的时侯要给）
 func handle_loot(fish: Fish, where: Tile = null):
 	if not fish.resource: return;
@@ -719,7 +727,7 @@ func handle_loot(fish: Fish, where: Tile = null):
 		active_control.charges_control.gain_charge(fish.resource.charge_gain)
 		active_control.update()
 
-	fish.loot()
+	fish.loot(loot_step(not was_placed and fish.resource.combo and combo < max_combo))
 	if was_placed: return
 	if fish.resource.score: gain_score(fish.resource.score)
 	if fish.resource.combo and combo < max_combo:
@@ -1487,7 +1495,7 @@ func _aim_hint() -> void:
 		_aim_label.offset_right = 420.0
 		_aim_label.offset_top = -232.0
 		_aim_label.offset_bottom = -186.0
-		$CanvasLayer/Control.add_child(_aim_label)
+		hud.add_overlay(_aim_label)
 	var what := "点灯的格子" if aiming == Aim.PLACE else "要收的灯"
 	_aim_label.text = "选%s（剩 %d）：左键选格，再点同一格确认\nWASD / 十字键切换，空格 / A 确认，Esc / B 取消" % [what, aim_left]
 	_aim_label.visible = true
@@ -1761,14 +1769,8 @@ func _night_fail() -> void:
 	if is_inside_tree(): end_game()
 
 ## 右上角的旗子（风向）和蜡烛（夜巡）。放在界面层的最底下：教程卡片压暗的时侯它们也一起暗下去
+## 规矩那一行（更鼓、旗子、蜡烛）在场景里（hud.rule_row，摆在分数框下头、贴右）。这儿只按这一档搭内容，不摆位置
 func _add_rule_hud() -> void:
-	rule_hud = RuleHud.new()
-	rule_hud.name = "RuleHud"
-	$CanvasLayer/Control.add_child(rule_hud)
-	$CanvasLayer/Control.move_child(rule_hud, 0)
-	# 这一行是右对齐的（RuleHud._layout 从画面右边往里排），自己铺满整个画面，不跟着左上角那个按钮放：
-	# 从前它是左对齐、接在按钮右边的，合并时按钮改窄了，跟着按钮放会把整行推出画面右边
-	rule_hud.position = Vector2.ZERO
 	rule_hud.setup(ruleset)
 	rule_hud.show_wind(wind_dir)
 

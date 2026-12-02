@@ -12,32 +12,37 @@ class_name RulesetPicker extends Control
 signal selected    ## 选了一档难度
 signal closed      ## 按了"返回"
 
-# ---- 版面（都是卡片里的坐标）----
+# ---- 版面 ----
+# 卡片是固定大小、钉在画面正中的对话框。里面怎么排用三条容器：标题条、正文两栏、底栏。
+# 下面这些数只定"卡片多大、几条边距、每栏多宽"，每个控件落在哪儿由容器算——说明再长也压不到返回按钮，
+# 以前那句"返回按钮窄 10 像素好躲开说明"的迁就不需要了
 const CARD_SIZE := Vector2(940, 530)
 const TITLE := "难度"
-const TITLE_Y := 62.0                    # 字顶离上边框线留出十来个像素
-const LIST_X := 63.0                     # 左栏：难度列表
-const LIST_W := 150.0
-const LIST_Y := 112.0
+const TITLE_Y := 62.0                    # 标题条的顶离卡片顶多远
+const BODY_TOP := 112.0                  # 正文（左栏列表 + 右栏说明）的顶、离卡片左右边、离底栏
+const BODY_LEFT := 63.0
+const BODY_RIGHT := 78.0
+const BODY_BOTTOM := 138.0
+const LIST_W := 150.0                    # 左栏：难度列表多宽
 const OPTION_H := 40.0                   # 一档一行
 const OPTION_GAP := 6
 const OPTION_SIZE := 34                  # 难度名字的字号
 const DOT_X := 12.0                      # 选中标记（小圆点）
 const DOT_D := 12.0
 const TEXT_X := 34.0                     # 难度名字从这儿开始写（给圆点让地方；没选中的也一样，名字才对得齐）
-const DIVIDER_X := 242.0                 # 两栏中间的竖线
-const SUMMARY_X := 272.0                 # 右栏：说明
-const SUMMARY_W := 590.0                 # 24 个字一行
-const NAME_Y := 112.0                    # 右栏顶上：难度的名字
+const LIST_DIVIDER_GAP := 29.0           # 列表和竖线之间
+const COLUMN_GAP := 28.0                 # 竖线和右栏之间
+const RIGHT_W := 590.0                   # 右栏多宽（24 个字一行）
+const RIGHT_GAP := 15.0                  # 右栏里：名字那一行和说明之间
+const TAG_GAP := 16.0                    # 名字和"现在选的"之间
 const NAME_SIZE := 40
 const TAG_SIZE := 24
-const SUMMARY_Y := 168.0
 const SUMMARY_SIZE := 24
 const SUMMARY_SPACING := 5               # 行距。说明加规矩最多 8 行（两行说明、一行空、五行规矩），行距 9 放不下
-const RETURN_X := 73.0                   # "返回"：和别的页面一样在左下角，带一个返回的箭头
-const RETURN_Y := 392.0
-const RETURN_W := 190.0                  # 比别的页面的返回按钮窄 10 像素：它的右头原本挨着右栏的说明（x 272），
-										##     难度四档以后说明长了，会和它报"重叠"。窄了这 10 像素，中间就空出 9 像素
+const FOOTER_LEFT := 73.0                # 底栏：返回在左下角（和别的页面一样），离卡片左右边、离底边
+const FOOTER_BOTTOM := 83.0
+const RETURN_W := 200.0                  # 和别的页面的返回按钮一样宽了
+const BUTTON_H := 55.0
 
 const IDLE := Color(0.40234375, 0.40234375, 0.40234375)   # 按钮主题里平时的灰
 const HOVER := Color(1, 1, 1)
@@ -138,8 +143,7 @@ func _sync_options() -> void:
 	for r in Game.rulesets:
 		_options.add_child(_make_option(r))
 		_rulesets.append(r)
-	_options.custom_minimum_size = Vector2(LIST_W, _rulesets.size() * OPTION_H + maxi(_rulesets.size() - 1, 0) * OPTION_GAP)
-	_divider.size = Vector2(2.0, _options.custom_minimum_size.y)
+	# 竖线的高度由容器跟着列表走（左边这一格只有列表和竖线两样），不用手算
 
 func _make_option(r: Ruleset) -> Button:
 	var b := Tutorial.BUTTON.instantiate() as Button
@@ -201,11 +205,10 @@ func _show(r: Ruleset) -> void:
 		return
 	_name_label.text = r.title if r.title != "" else r.id
 	_summary.text = _summary_text(r)
-	# "现在选的"跟在名字右边；名字太长放不下就不显示
+	# "现在选的"跟在名字右边（NameRow 里排着）；名字太长放不下就不显示
 	_tag.text = "现在选的"
-	var x := SUMMARY_X + Tutorial.text_width(_name_label.text, NAME_SIZE) + 16.0
-	_tag.position.x = x
-	_tag.visible = r == Game.ruleset and x + Tutorial.text_width(_tag.text, TAG_SIZE) <= SUMMARY_X + SUMMARY_W
+	var need := Tutorial.text_width(_name_label.text, NAME_SIZE) + TAG_GAP + Tutorial.text_width(_tag.text, TAG_SIZE)
+	_tag.visible = r == Game.ruleset and need <= RIGHT_W
 
 ## 右栏的说明：先是资源里写的几句话（一句一行，放不下再折行），空一行，然后一条一行列出这一档打开的规矩
 func _summary_text(r: Ruleset) -> String:
@@ -226,11 +229,11 @@ func _summary_text(r: Ruleset) -> String:
 
 ## 把一段话折成几行：先按宽度定下几行，再在标点后面找断点，让各行长短相近。每行都不会超过右栏的宽
 func _wrap(text: String) -> PackedStringArray:
-	if Tutorial.text_width(text, SUMMARY_SIZE) <= SUMMARY_W:
+	if Tutorial.text_width(text, SUMMARY_SIZE) <= RIGHT_W:
 		return PackedStringArray([text])
 	var lines := PackedStringArray()
 	var rest := text
-	var left := ceili(Tutorial.text_width(rest, SUMMARY_SIZE) / SUMMARY_W)
+	var left := ceili(Tutorial.text_width(rest, SUMMARY_SIZE) / RIGHT_W)
 	while left > 1:
 		var cut := _break_at(rest, Tutorial.text_width(rest, SUMMARY_SIZE) / left, left - 1)
 		lines.append(rest.substr(0, cut))
@@ -247,7 +250,7 @@ func _break_at(rest: String, target: float, lines_left: int) -> int:
 	var best_score := INF
 	for i in range(1, rest.length()):
 		var w := Tutorial.text_width(rest.substr(0, i), SUMMARY_SIZE)
-		if w > SUMMARY_W or rest_w - w > lines_left * SUMMARY_W:
+		if w > RIGHT_W or rest_w - w > lines_left * RIGHT_W:
 			continue
 		var score := absf(w - target)
 		if BREAK_AFTER.contains(rest[i - 1]):
@@ -273,61 +276,97 @@ func _build() -> void:
 	_card = Tutorial.make_card(self, CARD_SIZE)
 	_card.name = "RulesetCard"
 
+	# 标题条：卡片顶上一条，字居中
+	var title_strip := _strip("TitleStrip", Control.PRESET_TOP_WIDE)
+	title_strip.add_theme_constant_override("margin_top", int(TITLE_Y))
 	_title = Tutorial.make_label(46, Color(1, 1, 1))
 	_title.name = "RulesetTitle"
 	_title.text = TITLE
-	_title.position = Vector2(0, TITLE_Y)
-	_title.size = Vector2(CARD_SIZE.x, 50)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_card.add_child(_title)
+	title_strip.add_child(_title)
 
+	# 正文：左栏（难度列表 + 竖线）| 右栏（名字那一行、说明）
+	var body := _strip("Body", Control.PRESET_FULL_RECT)
+	body.add_theme_constant_override("margin_left", int(BODY_LEFT))
+	body.add_theme_constant_override("margin_top", int(BODY_TOP))
+	body.add_theme_constant_override("margin_right", int(BODY_RIGHT))
+	body.add_theme_constant_override("margin_bottom", int(BODY_BOTTOM))
+	var columns := HBoxContainer.new()
+	columns.name = "Columns"
+	columns.add_theme_constant_override("separation", int(COLUMN_GAP))
+	body.add_child(columns)
+
+	var list_group := HBoxContainer.new()
+	list_group.name = "ListGroup"
+	list_group.size_flags_vertical = Control.SIZE_SHRINK_BEGIN      # 只占列表那么高：竖线跟着列表一样长
+	list_group.add_theme_constant_override("separation", int(LIST_DIVIDER_GAP))
+	columns.add_child(list_group)
 	_options = VBoxContainer.new()
 	_options.name = "RulesetOptions"
-	_options.position = Vector2(LIST_X, LIST_Y)
-	_options.size = Vector2(LIST_W, 0)
+	_options.custom_minimum_size = Vector2(LIST_W, 0)
+	_options.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_options.add_theme_constant_override("separation", OPTION_GAP)
-	_card.add_child(_options)
-
+	list_group.add_child(_options)
 	_divider = ColorRect.new()
 	_divider.name = "Divider"
 	_divider.color = Color(Tutorial.MINT, 0.35)
-	_divider.position = Vector2(DIVIDER_X, LIST_Y)
-	_divider.size = Vector2(2, 0)
+	_divider.custom_minimum_size = Vector2(2, 0)
 	_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_child(_divider)
+	list_group.add_child(_divider)
 
+	var right := VBoxContainer.new()
+	right.name = "Right"
+	right.custom_minimum_size = Vector2(RIGHT_W, 0)
+	right.add_theme_constant_override("separation", int(RIGHT_GAP))
+	columns.add_child(right)
+	var name_row := HBoxContainer.new()
+	name_row.name = "NameRow"
+	name_row.add_theme_constant_override("separation", int(TAG_GAP))
+	right.add_child(name_row)
 	_name_label = Tutorial.make_label(NAME_SIZE, Color(1, 1, 1))
 	_name_label.name = "RulesetName"
-	_name_label.position = Vector2(SUMMARY_X, NAME_Y)
-	_name_label.size = Vector2(SUMMARY_W, 41)
-	_card.add_child(_name_label)
-
+	name_row.add_child(_name_label)
 	_tag = Tutorial.make_label(TAG_SIZE, CHOSEN)
 	_tag.name = "RulesetCurrentTag"
 	_tag.text = "现在选的"
-	_tag.position = Vector2(SUMMARY_X + 100, NAME_Y + 14)     # 横向位置跟着名字走，显示的时候再定
-	_tag.size = Vector2(160, 25)
+	_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_tag.visible = false
-	_card.add_child(_tag)
-
+	name_row.add_child(_tag)
 	_summary = Tutorial.make_label(SUMMARY_SIZE, Tutorial.INK)
 	_summary.name = "RulesetSummary"
 	_summary.label_settings.line_spacing = SUMMARY_SPACING
-	_summary.position = Vector2(SUMMARY_X, SUMMARY_Y)
-	_summary.size = Vector2(SUMMARY_W, 0)
-	_card.add_child(_summary)
+	right.add_child(_summary)
 
+	# 底栏：返回在左下角
+	var footer := _strip("Footer", Control.PRESET_FULL_RECT)
+	# 底栏是卡片底下一条固定高的带：上边从"按钮高 + 下边距"之上开始，下边贴卡片底
+	footer.anchor_top = 1.0
+	footer.offset_top = -(BUTTON_H + FOOTER_BOTTOM)
+	footer.offset_bottom = 0.0
+	footer.add_theme_constant_override("margin_left", int(FOOTER_LEFT))
+	footer.add_theme_constant_override("margin_bottom", int(FOOTER_BOTTOM))
+	var row := HBoxContainer.new()
+	row.name = "Row"
+	footer.add_child(row)
 	_return_button = Tutorial.BUTTON.instantiate() as Button
 	_return_button.name = "RulesetReturnButton"
 	_return_button.text = "返回"
-	# 返回箭头和别的页面是同一张图。图上箭头只占中间一小块，裁出来再缩放，按钮不用像别的页面那样高
+	# 返回箭头和别的页面是同一张图。图上箭头只占中间一小块，裁出来再缩放
 	_return_button.icon = Tutorial.icon_texture(BACK_ICON)
 	_return_button.add_theme_constant_override("icon_max_width", 34)
 	_return_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_return_button.custom_minimum_size = Vector2(RETURN_W, 55)
-	_return_button.position = Vector2(RETURN_X, RETURN_Y)
+	_return_button.custom_minimum_size = Vector2(RETURN_W, BUTTON_H)
 	_return_button.pressed.connect(func(): closed.emit())
-	_card.add_child(_return_button)
+	row.add_child(_return_button)
+
+## 卡片里的一条容器：铺在卡片的某一段上，只认边距
+func _strip(node_name: String, preset: int) -> MarginContainer:
+	var strip := MarginContainer.new()
+	strip.name = node_name
+	strip.set_anchors_and_offsets_preset(preset)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(strip)
+	return strip
 
 ## 选中标记：难度名字左边的小圆点，自己画的（手写字体里没有"●"这个字形，写上去是个空框）
 class SelectedDot extends Control:

@@ -16,6 +16,8 @@ call versus_picker.gd debug_look 4
 snap 05_blitz
 call versus_picker.gd debug_look 5
 snap 06_duel
+# 量版面：每个玩法名、说明、按钮都在卡片里，互相不压着（和难度那张卡片同一把尺子）
+call versus_picker.gd debug_picker_layout
 call pad_adapter.gd debug_lobby 0
 click_btn VersusReturnButton
 sleep 1

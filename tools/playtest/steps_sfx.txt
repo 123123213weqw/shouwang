@@ -1,0 +1,13 @@
+# 音效：挂在 SFX 总线上的播放器里装的是不是现在生成的这一套（debug_sfx）。标题页查一回，进了关卡再查一回。
+# 换了音效（tools/audio/sfx.py）以后跑一遍。导出以后把 drive 换成 smoke 查导出包。
+# SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a8 drive tools/playtest/steps_sfx.txt sfx
+sleep 3
+call pad_adapter.gd debug_sfx
+click_btn PlayButton
+sleep 3
+call pad_adapter.gd debug_pick_character 0
+sleep 6
+call pad_adapter.gd debug_sfx
+snap 01_in_game
+call pad_adapter.gd debug_loot_ladder
+snap 02_ladder

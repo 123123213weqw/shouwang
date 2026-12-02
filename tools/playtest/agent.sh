@@ -117,14 +117,15 @@ ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNA
 BIN="$REMOTE/shouwang.x86_64"
 # 服务器上跑测试的脚本（tools/playtest/*_v100.sh、rc.sh）。以前只在 setup 的时侯传一回，本地改了要再跑一遍 setup 才生效，
 # 忘了的话跑的还是旧的（2026-11-27 改过关流程的脚本就这样跑过一回旧的）。所以现在每回要用之前都先传一遍
-BIN_SCRIPTS="rc launch_v100 stop_v100 drive_v100 snap_levels_v100 flowtest_v100 aspect_v100 mechanics_v100 autoplay_v100 record_versus_v100 record_transition_v100 versus_bots_v100 puzzle_bots_v100 record_puzzle_v100 record_opening_v100 record_lobby_v100 record_stage_v100"
+BIN_SCRIPTS="rc launch_v100 stop_v100 drive_v100 snap_levels_v100 flowtest_v100 aspect_v100 mechanics_v100 autoplay_v100 record_versus_v100 record_transition_v100 versus_bots_v100 puzzle_bots_v100 record_puzzle_v100 record_opening_v100 record_lobby_v100 record_stage_v100 record_lab_v100"
 push_bin() {
 	files=(); for name in $BIN_SCRIPTS; do files+=("$ROOT/tools/playtest/$name.sh"); done
 	scp -q -o ConnectTimeout=30 -o BatchMode=yes "${files[@]}" "$HOST:$REMOTE/bin/" || { echo "传不了 tools/playtest/ 里的测试脚本到 $REMOTE/bin/"; exit 1; }
 }
 EXCLUDE="--exclude .git --exclude .godot --exclude builds --exclude .DS_Store --exclude *.tmp --exclude __pycache__ --exclude tools/playtest"
 # 原作的两首曲子和音效很大，建环境的时侯从 base 复制过来，平时同步不传；开场动画的声音是我们自己的、很小，照常同步
-[ "$TAG" != base ] && EXCLUDE="$EXCLUDE --include assets/audio/opening --include 'assets/audio/opening/***' --exclude 'assets/audio/*'"
+# 界面试验稿自己那几个小声音（tools/audio/ui_lab_sfx.py 生成的）很小，也照常同步
+[ "$TAG" != base ] && EXCLUDE="$EXCLUDE --include assets/audio/opening --include 'assets/audio/opening/***' --include assets/audio/sfx/ui_lab --include 'assets/audio/sfx/ui_lab/***' --exclude 'assets/audio/*'"
 case "$CMD" in
 	# 用得到服务器上那几个脚本的命令，先把脚本传上去
 	setup|sync|check|boards|rates|export|fetch|pull|clean|all) ;;
@@ -165,7 +166,8 @@ sed 's/\x1b\[[0-9;]*m//g' "$R/boot.log" | grep -A4 'SCRIPT ERROR\|is not compili
 REMOTE_SH
 		code=$?
 		# 原作音频的 .import 本来就在仓库里，不用取；开场声音的 .import 是新导入出来的，要取回来
-		rsync -a -e "$SSH" --exclude '.godot/' --include 'assets/audio/opening/' --include 'assets/audio/opening/*.import' --exclude 'assets/audio/*' --include '*/' --include '*.import' --include '*.uid' --exclude '*' "$HOST:$REMOTE/project/" "$ROOT/"
+		rsync -a -e "$SSH" --exclude '.godot/' --include 'assets/audio/opening/' --include 'assets/audio/opening/*.import' \
+			--include 'assets/audio/sfx/' --include 'assets/audio/sfx/ui_lab/' --include 'assets/audio/sfx/ui_lab/*.import' --exclude 'assets/audio/*' --include '*/' --include '*.import' --include '*.uid' --exclude '*' "$HOST:$REMOTE/project/" "$ROOT/"
 		exit $code ;;
 	boards)
 		$SSH "$HOST" bash -s "$REMOTE" <<'REMOTE_SH'
@@ -210,6 +212,17 @@ else
 fi
 REMOTE_SH
 		exit ${PIPESTATUS[0]} ;;
+	lab)
+		# lab <1|2|3> [秒数=24] [每秒几张=24]：录一段界面试验稿（scripts/uis/lab/）的演示，画面和声音一起录，
+		# 帧和声音取回到 builds/ui_lab/rec<第几版>/，再拼成视频：tools/playtest/assemble_lab.sh <第几版>
+		#   第 6 个参数带上设备（touch / desktop / pad）是录"操作提示"的那一段：tools/playtest/assemble_lab.sh 2 30 _touch
+		VER="${3:-1}"; SECS="${4:-24}"; FPS="${5:-24}"; DEV="${6:-}"
+		SUF=""; [ -n "$DEV" ] && SUF="_$DEV"
+		$SSH "$HOST" "$ENVS bash $REMOTE/bin/record_lab_v100.sh $REMOTE/project $VER $SECS $FPS $DEV" | cut -c1-300
+		code=${PIPESTATUS[0]}
+		mkdir -p "$ROOT/builds/ui_lab/rec$VER$SUF"
+		rsync -a --delete -e "$SSH" "$HOST:/tmp/sw_lab${VER}${SUF}_$TAG/" "$ROOT/builds/ui_lab/rec$VER$SUF/" && echo "帧和声音已取回到 builds/ui_lab/rec$VER$SUF/"
+		exit $code ;;
 	drive)
 		STEPS="$3"; PREFIX="${4:-run}"
 		scp -q -o ConnectTimeout=30 -o BatchMode=yes "$STEPS" "$HOST:$REMOTE/steps.txt" || exit 1

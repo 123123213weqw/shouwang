@@ -1,4 +1,4 @@
-[gd_scene load_steps=37 format=3 uid="uid://bfwdsaqvhdqhg"]
+[gd_scene load_steps=42 format=3 uid="uid://bfwdsaqvhdqhg"]
 
 [ext_resource type="Texture2D" uid="uid://ptwnvkclhydm" path="res://assets/sprites/upgrades/fish.png" id="1_8g0i4"]
 [ext_resource type="Script" uid="uid://bpxdfwkec8ehd" path="res://scripts/fish.gd" id="1_nub35"]
@@ -15,6 +15,11 @@
 [ext_resource type="AudioStream" uid="uid://d15rd6bxxmhkc" path="res://assets/audio/sfx/Fish_Loot_003.wav" id="13_w5vuo"]
 [ext_resource type="AudioStream" uid="uid://dwdr7ntl80tj1" path="res://assets/audio/sfx/Fish_Loot_004.wav" id="14_rbg1i"]
 [ext_resource type="AudioStream" uid="uid://b4rmjgqt12vab" path="res://assets/audio/sfx/Fish_Loot_005.wav" id="15_81hvq"]
+[ext_resource type="AudioStream" uid="uid://cxtcjhng28vv1" path="res://assets/audio/sfx/Fish_Loot_006.wav" id="23_l6"]
+[ext_resource type="AudioStream" uid="uid://p0janjtrc12j" path="res://assets/audio/sfx/Fish_Loot_007.wav" id="24_l7"]
+[ext_resource type="AudioStream" uid="uid://cytvyaf0ph3hr" path="res://assets/audio/sfx/Fish_Loot_008.wav" id="25_l8"]
+[ext_resource type="AudioStream" uid="uid://b17rqmy4vhsrd" path="res://assets/audio/sfx/Fish_Loot_009.wav" id="26_l9"]
+[ext_resource type="AudioStream" uid="uid://b05nf8ucgpb1q" path="res://assets/audio/sfx/Fish_Loot_010.wav" id="27_l10"]
 [ext_resource type="AudioStream" uid="uid://hkti6q7sijhb" path="res://assets/audio/sfx/Fish_Land_001.wav" id="16_tbjsp"]
 [ext_resource type="AudioStream" uid="uid://bftiffc3t8doy" path="res://assets/audio/sfx/Fish_Land_002.wav" id="17_axbn3"]
 [ext_resource type="AudioStream" uid="uid://ccc8uotrpvagv" path="res://assets/audio/sfx/Fish_Land_003.wav" id="18_yixxi"]
@@ -218,12 +223,17 @@ stream_1/stream = ExtResource("9_3ig6q")
 stream_2/stream = ExtResource("10_8hrfi")
 
 [sub_resource type="AudioStreamRandomizer" id="AudioStreamRandomizer_tbjsp"]
-streams_count = 5
+streams_count = 10
 stream_0/stream = ExtResource("11_gfhab")
 stream_1/stream = ExtResource("12_dy0hy")
 stream_2/stream = ExtResource("13_w5vuo")
 stream_3/stream = ExtResource("14_rbg1i")
 stream_4/stream = ExtResource("15_81hvq")
+stream_5/stream = ExtResource("23_l6")
+stream_6/stream = ExtResource("24_l7")
+stream_7/stream = ExtResource("25_l8")
+stream_8/stream = ExtResource("26_l9")
+stream_9/stream = ExtResource("27_l10")
 
 [sub_resource type="AudioStreamRandomizer" id="AudioStreamRandomizer_k5b65"]
 streams_count = 5
