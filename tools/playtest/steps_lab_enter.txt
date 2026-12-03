@@ -1,0 +1,109 @@
+# 在长卷上真正进游戏，按掌机上的路子走：肩键翻页（debug_step 1，同 RB）、A 键（遥控的 click 和 A 走同一段合成的鼠标）。
+# 头一回（教程还教着）：翻到去处、A 盖在巡夜上 → 卷轴滚到同伴 → A 盖在守夜人上 → 进游戏，开的是巡夜；
+# 关掉"玩法"卡片、按平常的路子回标题页（左上角"返回" → "主菜单"），挑长夜 → 开的是长夜；
+# 算它刚玩过一局对战（Game.versus 里记着）再挑巡夜 → 开的还是巡夜、不是对战；
+# 最后看卷帘换页：纪录、设置 → 原来那两页 → "返回"回到长卷；对战 → 原来的对战面板 → 返回 / 开战 → 原来的选同伴页 → 进的是对战。
+# 以前长卷没把去处记进 Game：长夜开出来是巡夜，玩过对战再挑巡夜开出来还是对战（2026-12-02）。
+# 顺带验"认设备"（debug_device_check）：接着手柄、摇杆松着，适配层每帧推的那个鼠标挪动不该把提示跳成"鼠标 · 键盘"；
+# 和"存档读不出来"（debug_save_broken_check）：写半截的存档读的时侯当没有存档接着走，不把标题页卡死（同伴全是"还没结识"、进不了游戏）。
+# SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_enter.txt labenter
+# 服务器上的画面是 1152×720（和掌机一样是 16:10）：去处那一段停在正中的时侯，巡夜在 (324, 338)、长夜在 (576, 338)；
+# 同伴那一段停在正中的时侯，守夜人在 (239, 338)。服务器上没有手柄，提示得用 debug_device pad 硬按手柄显示（换了标题页要再来一遍）
+call pad_adapter.gd debug_save_broken_check
+call pad_adapter.gd debug_tutorial_reset
+sleep 1
+call autoload/ui_lab.gd call_lab debug_device pad
+call autoload/ui_lab.gd call_lab debug_device keep
+call autoload/ui_lab.gd call_lab debug_device_check
+call autoload/ui_lab.gd call_lab debug_device pad
+call autoload/ui_lab.gd debug_state
+# 头一回：RB 翻到去处 → A 盖在巡夜上
+call autoload/ui_lab.gd call_lab debug_step 1
+sleep 1.5
+click 324 338
+sleep 2.2
+call autoload/ui_lab.gd debug_state
+call pad_adapter.gd debug_tutorial_seen
+snap first_friends
+# A 盖在守夜人上 → 进游戏（第一局开头弹"玩法"卡片）。卡片弹出来的时侯幕布得已经收起（GitHub 上的 #12：以前棋盘没摆好
+# SceneManager 就抢着掀幕，卡片在掀到一半时弹出来，墨幕冻在半路）；卡片开着的时候整局是暂停的，所以还要看一眼不暂停时幕布收没收
+click 239 338
+sleep 7
+scene
+call pad_adapter.gd debug_run_check campaign
+call pad_adapter.gd debug_curtain_check
+snap first_in_game
+# 关卡片，按平常的路子回标题页，挑长夜
+click_btn TutorialCloseButton
+sleep 1.5
+scene
+call pad_adapter.gd debug_curtain_check
+to_title
+sleep 2
+call autoload/ui_lab.gd call_lab debug_device pad
+call autoload/ui_lab.gd debug_state
+call autoload/ui_lab.gd call_lab debug_step 1
+sleep 1.5
+click 576 338
+sleep 2.2
+call autoload/ui_lab.gd debug_state
+click 239 338
+sleep 7
+call pad_adapter.gd debug_run_check endless
+# 算它刚玩过一局对战：回标题页挑巡夜，开出来的得是巡夜
+call managers/game.gd set versus rush
+to_title
+sleep 2
+call autoload/ui_lab.gd call_lab debug_device pad
+call autoload/ui_lab.gd call_lab debug_step 1
+sleep 1.5
+click 324 338
+sleep 2.2
+call managers/game.gd get versus
+call autoload/ui_lab.gd debug_state
+click 239 338
+sleep 7
+call pad_adapter.gd debug_run_check campaign
+snap after_versus
+# 回标题页：纪录、设置是卷帘换页 → 原来那两页 → 按"返回"回到长卷（卷首那一段：纪录在 (423, 576)、设置在 (729, 576)）
+to_title
+sleep 2
+call autoload/ui_lab.gd call_lab debug_device pad
+click 423 576
+sleep 1.8
+call autoload/ui_lab.gd debug_state
+snap records
+click_btn LeaderBoardReturnButton
+sleep 1.8
+call autoload/ui_lab.gd call_lab debug_back_check
+click 729 576
+sleep 1.8
+call autoload/ui_lab.gd debug_state
+snap settings
+click_btn SettingsReturnButton
+sleep 1.8
+call autoload/ui_lab.gd call_lab debug_back_check
+# 对战：卷帘 → 原来的对战面板。先按"返回"回长卷（卷还停在去处那一段），再进去按"开战" → 原来的选同伴页 → 守夜人 → 进的是对战。
+# 版面检查以前先翻到第 5 个（对弈）：它量"说明"那段字时量的是没折行的整段有多宽，头一个玩法"抢灯"的说明是自动折行的，
+# 一量就误报出框（2026-12-02）。面板自己的版面归 steps_versus.txt 管，这儿看的是从长卷交接过来以后它还在原来的位置上
+call autoload/ui_lab.gd call_lab debug_step 1
+sleep 1.5
+click 828 338
+sleep 1.8
+call versus_picker.gd debug_look 5
+sleep 0.8
+call versus_picker.gd debug_picker_layout
+call autoload/ui_lab.gd debug_state
+snap versus_picker
+click_btn VersusReturnButton
+sleep 1.8
+call autoload/ui_lab.gd call_lab debug_back_check
+call autoload/ui_lab.gd debug_state
+click 828 338
+sleep 1.8
+click_btn VersusGoButton
+sleep 1.5
+call pad_adapter.gd debug_pick_character 0
+sleep 8
+call pad_adapter.gd debug_run_check versus
+snap in_versus

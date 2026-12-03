@@ -1,0 +1,40 @@
+# 连击音效的实战检查：进关以后在主角右边摆一排灯，让主角按游戏自己的流程连收十盏，每收一盏报放的是梯子的第几级
+# （debug_ladder_arrange / hop / heard）。会把这一局的棋盘清掉，只拿来看声音。导出以后把 drive 换成 smoke。
+# SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a8 drive tools/playtest/steps_loot_ladder.txt ladder
+sleep 3
+click_btn PlayButton
+sleep 3
+call pad_adapter.gd debug_pick_character 0
+sleep 6
+call pad_adapter.gd debug_ladder_arrange
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+call pad_adapter.gd debug_ladder_hop
+sleep 0.8
+call pad_adapter.gd debug_ladder_heard
+snap 01_ladder_done

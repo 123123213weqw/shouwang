@@ -1,0 +1,23 @@
+# 开机就是长卷：带着开场动画起来，标题页一出来长卷就挂着（标志是原来那个）；开场收尾把长卷的内容淡入。
+# 摘下来看原来那个标题页，它不会自己挂回去；调试遥控再挂回去
+# SW_OPENING=A（或 B、D）tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt open<哪个>
+# 先清掉存档里"教程看过了"的记录：服务器上的存档留着上几回的，教程该从头教
+call pad_adapter.gd debug_tutorial_reset
+call pad_adapter.gd debug_opening_state
+call autoload/ui_lab.gd debug_state
+sleep 2
+snap during
+sleep 17
+call pad_adapter.gd debug_opening_state
+snap after
+call autoload/ui_lab.gd debug_state
+ui
+call autoload/ui_lab.gd debug_open 0
+sleep 1.5
+snap stock
+call autoload/ui_lab.gd debug_state
+ui
+call autoload/ui_lab.gd debug_open 2
+sleep 1
+snap back
+call autoload/ui_lab.gd debug_state

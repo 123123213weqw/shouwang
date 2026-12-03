@@ -1,0 +1,33 @@
+# 界面试验稿 第一版「提灯」：打开，按时间表演一遍，一路上截图（每一步遥控都要一秒上下，截的时刻是大概的；
+# 看准确的时刻用 tools/playtest/record_lab_v100.sh 录的帧）。最后关掉，看标题页恢复没恢复。
+# SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab1.txt lab1
+call autoload/ui_lab.gd debug_state
+call autoload/ui_lab.gd debug_open 1
+sleep 1
+call autoload/ui_lab.gd debug_state
+snap menu
+call autoload/ui_lab.gd debug_demo
+sleep 2.4
+snap lit
+sleep 0.7
+snap charge
+sleep 0.7
+snap cover
+sleep 0.8
+snap away
+sleep 3.2
+snap moon1
+sleep 3.2
+snap moon2
+sleep 1.4
+snap chosen
+sleep 3.2
+snap endless
+call autoload/ui_lab.gd debug_state
+sleep 3
+call autoload/ui_lab.gd debug_state
+call autoload/ui_lab.gd debug_open 0
+sleep 1
+snap closed
+ui
+call pad_adapter.gd debug_lobby 0

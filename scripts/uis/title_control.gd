@@ -160,10 +160,16 @@ func update_characters():
 		nchar.rseed = i / character_resources.size()
 		i += 1.0
 		
-## 选好模式再去选角色（巡夜、长夜：不是对战）
-func start_run(mode: int):
+## 选好去处（巡夜、长夜：不是对战）：记进 Game。进游戏的时侯 main.gd 读它；玩过一局对战的，把对战清掉
+##（不清的话进去的还是对战）。选同伴、进游戏是另一步：原版接着就翻到选同伴那一页（start_run），
+## 长卷是自己滚到"同伴"那一段（scripts/uis/lab/lab_scroll.gd 的 _pick_way）
+func choose_run(mode: int):
 	Game.game_mode = mode
 	Game.versus = ""
+
+## 选好模式再去选角色（巡夜、长夜：不是对战）
+func start_run(mode: int):
+	choose_run(mode)
 	select_character()
 
 ## 挑好了对战的玩法（id 见 VersusBase.IDS）：记下来，再去选同伴

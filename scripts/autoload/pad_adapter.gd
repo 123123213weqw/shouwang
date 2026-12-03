@@ -753,6 +753,42 @@ func debug_pick_character(index: int) -> String:
 	SceneManager.load_game()
 	return "picked card %d (%s), loading game" % [index, card.resource.character_name]
 
+## 自动测试用（tools/playtest/steps_lab_enter.txt）：进了游戏以后核对这一局是按哪个去处开的，结论给 RESULT。
+## want 是 campaign（巡夜）、endless（长夜）或 versus（对战）：巡夜、长夜要对得上、而且不是对战（Game.versus 是空的、
+## 场上没挂对战的玩法）；对战要有对战的玩法。在长卷上挑去处那一步以前没记进 Game，这儿就是查这个
+func debug_run_check(want: String) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 进游戏（%s）：没过，现在不在游戏里" % want
+	var problems: Array[String] = []
+	var said := "长夜" if Game.game_mode == Game.GameMode.ENDLESS else "巡夜"
+	if want == "versus":
+		if Game.versus == "" or main.versus == null:
+			problems.append("挑的是对战，开出来的不是对战（Game.versus=%s）" % Game.versus)
+	else:
+		if want == "campaign" and Game.game_mode != Game.GameMode.CAMPAIGN:
+			problems.append("挑的是巡夜，开出来是%s（Game.game_mode=%d）" % [said, Game.game_mode])
+		if want == "endless" and Game.game_mode != Game.GameMode.ENDLESS:
+			problems.append("挑的是长夜，开出来是%s（Game.game_mode=%d）" % [said, Game.game_mode])
+		if Game.versus != "" or main.versus != null:
+			problems.append("开着对战（Game.versus=%s）" % Game.versus)
+	if not problems.is_empty():
+		return "RESULT 进游戏（%s）：没过，%s" % [want, "；".join(problems)]
+	if want == "versus":
+		return "RESULT 进游戏（versus）：通过（开的是%s）" % VersusBase.NAMES.get(Game.versus, "?")
+	return "RESULT 进游戏（%s）：通过（开的是%s，不是对战，第 %d 关）" % [want, said, main.current_level_index + 1]
+
+## 自动测试用（tools/playtest/steps_lab_enter.txt）：进了游戏以后调，最好趁玩法说明卡片还开着——幕布（换关的过场）得已经收起了。
+## 进游戏时幕布由 SceneManager 盖上，该由 Main.load_level 在棋盘摆好以后掀、掀完了才弹会暂停游戏的卡片；以前 SceneManager
+## 在换幕那一段也抢先掀了一回，棋盘没摆好幕布就开了，头一回进关卡片在掀到一半时弹出来，墨幕冻在半路（GitHub 上的 #12）。
+## 结论给 RESULT
+func debug_curtain_check() -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "RESULT 幕布：没过，现在不在游戏里"
+	var card: String = "开着" if main.tutorial.card_open() else "没开"
+	if SceneManager.scene_transition_control.visible:
+		return "RESULT 幕布：没过，进了游戏幕布还盖着（卡片%s，这一关%s）" % [card, "摆好了" if main.level_ready else "没摆好"]
+	return "RESULT 幕布：通过（已经收起；卡片%s）" % card
+
 func debug_state() -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game (scene has no Main node)"
@@ -1609,6 +1645,191 @@ func debug_music() -> String:
 	if problems.is_empty(): return "RESULT 音乐：通过（%s）" % text
 	return "RESULT 音乐：没过（%s；%s）" % ["；".join(problems), text]
 
+## 音效：挂在 SFX 总线上的播放器里装的是不是现在生成的这一套（tools/audio/sfx.py）。换了音效以后在游戏里调一下，
+## 标题页调一次、进了关卡再调一次——我听不见，只能让它自己报。每一条音频按它的文件名查 SFX_LENGTHS 里该有多长，
+## 差过 0.02 秒就不算（旧的那几套长短都不一样）；没装的、空的、名字不认识的，都报没过。每个播放器报它装了几条、各多长。
+##   call pad_adapter.gd debug_sfx
+const SFX_LENGTHS := {"Button_Click": 0.17, "Button_Hover A": 0.13, "Button_Hover B": 0.18, "Jump_Launch": 0.24, "Jump_Land": 0.24,
+		"Fish_Spawn Layer A": 0.8, "Fish_Land": 0.55, "Fish_Loot": 0.45, "Upgrade_Loot ST": 1.9, "Portal_Loot ST": 2.6}
+const SFX_NAMES := ["Button_Hover A", "Button_Hover B", "Button_Click", "Fish_Spawn Layer A", "Jump_Launch", "Jump_Land", "Fish_Land",
+		"Fish_Loot", "Upgrade_Loot ST", "Portal_Loot ST"]        # 文件名的开头。长的排前面，免得"Button_Hover A"被别的先对上
+
+## 这一条音频该多长、装的差多少。没问题就返回空串
+func _sfx_problem(one: AudioStream) -> String:
+	var file := str(one.resource_path).get_file()
+	var length := one.get_length()
+	if file == "":                                          # 导出以后可能不带文件名：那长短总得对得上其中的一类
+		for prefix in SFX_NAMES:
+			if absf(length - float(SFX_LENGTHS[prefix])) <= 0.02:
+				return ""
+		return "一条 %.2f 秒的，哪一类都不是" % length
+	for prefix in SFX_NAMES:
+		if file.begins_with(prefix):
+			var expected := float(SFX_LENGTHS[prefix])
+			return "" if absf(length - expected) <= 0.02 else "%s 该 %.2f 秒，装的是 %.2f 秒" % [file, expected, length]
+	return "不认识这一条（%s，%.2f 秒）" % [file, length]
+
+func debug_sfx() -> String:
+	var scene := get_tree().current_scene
+	if scene == null: return "RESULT 音效：没过，现在没有场景"
+	var problems: Array[String] = []
+	var seen := {}                                           # 播放器的名字和它的几条音频 → 有几个这样的播放器
+	for kind in ["AudioStreamPlayer", "AudioStreamPlayer3D", "AudioStreamPlayer2D"]:
+		for child in scene.find_children("*", kind, true, false):
+			if str(child.get("bus")) != "SFX" or str(child.name).begins_with("Opening"): continue      # 开场动画的声音不归这儿管
+			var who := str(child.name)
+			var stream: AudioStream = child.get("stream")
+			var lengths: Array[float] = []
+			var bad := ""
+			if stream is AudioStreamRandomizer:
+				var bag := stream as AudioStreamRandomizer
+				for k in bag.get_streams_count():
+					var one: AudioStream = bag.get_stream(k)
+					if one == null:
+						bad = "第 %d 条是空的" % k
+						break
+					lengths.append(one.get_length())
+					var issue := _sfx_problem(one)
+					if issue != "" and problems.size() < 12:
+						problems.append("%s %s" % [who, issue])
+			elif stream == null:
+				bad = "没有装音频"
+			else:
+				lengths.append(stream.get_length())
+				var issue := _sfx_problem(stream)
+				if issue != "" and problems.size() < 12:
+					problems.append("%s %s" % [who, issue])
+			if lengths.is_empty():
+				bad = "一条音频都没有"
+			if bad != "":
+				problems.append("%s %s" % [who, bad])
+			lengths.sort()
+			var key := "%s：%d 条，%.2f–%.2f 秒" % [who, lengths.size(), lengths[0] if not lengths.is_empty() else 0.0, lengths[-1] if not lengths.is_empty() else 0.0]
+			seen[key] = int(seen.get(key, 0)) + 1
+	if seen.is_empty(): return "RESULT 音效：没过，这个场景里没有挂在 SFX 总线上的播放器"
+	var lines: Array[String] = []
+	for key: String in seen:
+		lines.append(key if int(seen[key]) == 1 else "%s ×%d" % [key, seen[key]])
+	var text := "；".join(lines)
+	if problems.is_empty(): return "RESULT 音效：通过（%s）" % text
+	return "RESULT 音效：没过（%s；%s）" % ["；".join(problems), text]
+
+## 连击的音效：收灯是一把十级的梯子（Fish.LOOT_LADDER），连击到几就放第几级，一级比一级高、比一级强。进了关卡以后调：
+##   call pad_adapter.gd debug_loot_ladder
+## 查的是：梯子正好十级、按文件名的顺序、每条的长短对；按连击算出来的级数对（连击加一就上一级，满堂停在最高一级，
+## 不让连击加一的按现在的连击）；再挑一盏灯真放一遍第 1、5、10 级，放出来的那条得是对的。放的时候只动了收灯的播放器，不动棋盘
+func debug_loot_ladder() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击音效：没过，现在不在关卡里"
+	var problems: Array[String] = []
+	var ladder: Array = Fish.LOOT_LADDER
+	if ladder.size() != 10:
+		problems.append("梯子只有 %d 级（该有 10 级）" % ladder.size())
+	var want := float(SFX_LENGTHS["Fish_Loot"])
+	for k in ladder.size():
+		var one: AudioStream = ladder[k]
+		if not str(one.resource_path).get_file().begins_with("Fish_Loot_%03d.wav" % (k + 1)):
+			problems.append("第 %d 级是 %s" % [k + 1, str(one.resource_path).get_file()])
+		if absf(one.get_length() - want) > 0.02:
+			problems.append("第 %d 级是 %.2f 秒（该 %.2f 秒）" % [k + 1, one.get_length(), want])
+	var walked: Array[String] = []
+	var saved: int = main.combo
+	for combo in [0, 1, 4, 9, 10]:
+		main.combo = combo
+		var up: int = main.loot_step(true)
+		var same: int = main.loot_step(false)
+		if up != mini(combo + 1, ladder.size()) or same != maxi(combo, 1):
+			problems.append("连击 %d 的时候算出来的是 %d 和 %d（该是 %d 和 %d）" % [combo, up, same, mini(combo + 1, ladder.size()), maxi(combo, 1)])
+		walked.append("%d→%d" % [combo, up])
+	main.combo = saved
+	var fish: Fish = null
+	for node in get_tree().current_scene.find_children("*", "Node3D", true, false):
+		if node is Fish and (node as Fish).is_fish:
+			fish = node
+			break
+	if fish == null:
+		problems.append("这个场景里没有灯，没能真放一遍")
+	else:
+		for step in [1, 5, ladder.size()]:
+			fish.play_loot(step)
+			var got: AudioStream = fish.loot_audio.stream
+			if got != fish.LOOT_LADDER[step - 1] or not fish.loot_audio.playing:
+				problems.append("放第 %d 级，放出来的是 %s%s" % [step, str(got.resource_path).get_file(), "" if fish.loot_audio.playing else "，没在放"])
+			fish.loot_audio.stop()
+	var text := "十级，每条 %.2f 秒；按连击算出来的级数：%s" % [want, "、".join(walked)]
+	if problems.is_empty(): return "RESULT 连击音效：通过（%s）" % text
+	return "RESULT 连击音效：没过（%s；%s）" % ["；".join(problems), text]
+
+## 连击音效的实战检查：在棋盘上摆十盏灯，让主角按游戏自己的流程一盏一盏收过去（跳过去、落地、handle_loot），每收一盏报放的是第几级。
+## 会把这一局棋盘上的灯和道具清掉（水车留着），只拿来看声音。和 tools/playtest/steps_loot_ladder.txt 配着用：
+##   call pad_adapter.gd debug_ladder_arrange     清掉灯和道具、连击清零、步数给满，在空格上摆十盏普通的灯
+##   call pad_adapter.gd debug_ladder_hop         跳向下一盏灯（游戏不限一跳多远）
+##   sleep 0.8
+##   call pad_adapter.gd debug_ladder_heard       报：连击到几、刚收的那盏放的是第几级（两个得一样）
+const LADDER_RUNGS := 10
+var _ladder_tiles: Array[Tile] = []
+var _ladder_log: Array[String] = []            # 实战里每收一盏记一笔："连击几:放的那一条"
+
+## 连在主角的"落地"上（排在游戏自己的 handle_movement 后面）：那一瞬间灯已经收了、收灯的那一条刚开始放，这时候记下来是准的
+func _ladder_on_moved() -> void:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return
+	for node in get_tree().current_scene.find_children("*", "Node3D", true, false):
+		if node is Fish and (node as Fish).loot_audio.playing:
+			_ladder_log.append("%d:%s" % [main.combo, str((node as Fish).loot_audio.stream.resource_path).get_file()])
+
+func debug_ladder_arrange() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击实战：没过，现在不在关卡里"
+	if main.character.is_jumping: return "RESULT 连击实战：没过，主角还在半空"
+	for tile in main.grid.tiles.values():
+		if tile.object != null and not ((tile.object as Fish) != null and (tile.object as Fish).is_portal):
+			tile.object.queue_free()
+			tile.object = null
+	main.reset_combo()
+	main.moves_left = 100
+	_ladder_log.clear()
+	if not main.character.moved.is_connected(_ladder_on_moved): main.character.moved.connect(_ladder_on_moved)
+	var scene: PackedScene = load("res://scenes/fish.tscn")
+	var lantern: ObjectResource = load("res://resources/fishes/fish.tres")
+	_ladder_tiles.clear()
+	var cells: Array = main.grid.tiles.keys()
+	cells.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for pos in cells:
+		var tile = main.grid.get_tile(pos)
+		if tile == null or tile == main.character.target_tile or tile.object != null: continue     # 水车那格摆着东西，也就跟着略过了
+		var fish := scene.instantiate() as Fish
+		main.add_child(fish)
+		tile.object = fish
+		fish.global_position = tile.global_position
+		fish.load_resource(lantern)
+		_ladder_tiles.append(tile)
+		if _ladder_tiles.size() == LADDER_RUNGS: break
+	if _ladder_tiles.size() < LADDER_RUNGS:
+		return "RESULT 连击实战：没过，棋盘上只摆得下 %d 盏灯" % _ladder_tiles.size()
+	return "OK 摆好了：%d 盏灯，连击清零" % LADDER_RUNGS
+
+func debug_ladder_hop() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击实战：没过，现在不在关卡里"
+	if _ladder_tiles.is_empty(): return "RESULT 连击实战：没过，灯都收完了"
+	var tile: Tile = _ladder_tiles.pop_front()
+	main.character.move_to(tile)
+	return "OK 跳向下一盏灯（跳以前连击 %d）" % main.combo
+
+func debug_ladder_heard() -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null: return "RESULT 连击实战：没过，现在不在关卡里"
+	if _ladder_log.is_empty(): return "RESULT 连击实战：没过（连击 %d，可是一盏灯收了放哪一条都没记下来）" % main.combo
+	var bad: Array[String] = []
+	for row in _ladder_log:
+		var parts: PackedStringArray = row.split(":")
+		if not parts[1].begins_with("Fish_Loot_%03d.wav" % int(parts[0])):
+			bad.append("连击 %s 的时候放的是 %s" % [parts[0], parts[1]])
+	var text := "到现在收了 %d 盏，连击 %d：%s" % [_ladder_log.size(), main.combo, "、".join(_ladder_log)]
+	if bad.is_empty(): return "RESULT 连击实战：通过（%s）" % text
+	return "RESULT 连击实战：没过（%s；%s）" % ["；".join(bad), text]
+
 ## 换关的过渡（scripts/uis/scene_transition_control.gd，样式在 scripts/uis/transitions/）。在游戏里调：
 ##   call pad_adapter.gd debug_transition 0 [往回数第几趟]   现在是随机还是固定的一种、最近一趟（或者往回数第几趟）量出来的数
 ##                                                  （用的是哪一种、盖住和掀开各多久、最长的一帧多长；卡了就报"没过"）
@@ -1898,6 +2119,49 @@ func debug_save_peek() -> String:
 	var data = JSON.parse_string(text)
 	if typeof(data) != TYPE_DICTIONARY: return "存档读不出来：%s" % text.left(80)
 	return "存档里记的：难度 %s，开场 %s" % [str(data.get("ruleset")), str(data.get("opening"))]
+
+## 自动测试用（tools/playtest/steps_lab_enter.txt）：存档读不出来的时侯标题页还能不能用（在标题页上调）。
+## 拿一个临时的存档路径，写半截进去再读：得当没有存档接着走——角色按默认的解锁、难度读得进来，坏文件挪到一边留着；
+## 最后把存档路径换回真的那一个、重读一遍，临时的文件都删掉。结论给 RESULT。
+## 读的时候真报了错的话这一段走不完，日志里有 SCRIPT ERROR，步骤脚本照样判没过
+func debug_save_broken_check() -> String:
+	var problems: Array[String] = []
+	var real: String = Game.save_path
+	var temp := "user://savegame.broken_test"
+	Game.save_path = temp
+	_remove_user_files("savegame.broken_test")
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	file.store_string('{"characters": ["night"], "master_value": 0.5, "best_records": {')
+	file.close()
+	Game.load()
+	var stashed := 0
+	for f in DirAccess.get_files_at("user://"):
+		if not f.begins_with("savegame.broken_test"):
+			continue
+		if f.contains("坏了"):
+			stashed += 1
+		else:
+			problems.append("坏文件还占着存档的位置（%s）" % f)
+	if stashed != 1:
+		problems.append("坏文件没有挪到一边留着（找到 %d 个）" % stashed)
+	var defaults: Array[CharacterResource] = Game.characters.filter(func(a: CharacterResource): return not a.locked)
+	if Game.unlocked_characters != defaults:
+		problems.append("角色没有按默认的解锁（%d 个）" % Game.unlocked_characters.size())
+	if Game.rulesets.is_empty() or Game.ruleset == null:
+		problems.append("难度没有读进来")
+	Game.save_path = real
+	Game.load()
+	_remove_user_files("savegame.broken_test")
+	if problems.is_empty():
+		return "RESULT 存档读不出来：通过（当没有存档接着走，坏文件挪到一边留着）"
+	return "RESULT 存档读不出来：没过，%s" % "；".join(problems)
+
+
+## 删掉用户数据目录里名字以 prefix 开头的文件（测试留下的临时文件）
+func _remove_user_files(prefix: String) -> void:
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with(prefix):
+			DirAccess.remove_absolute("user://" + f)
 
 ## 排查用：核对"测试里临时指定的不写进存档"。要在带着 SW_RULESET、SW_OPENING 起的一局里、有过别的保存动作以后调
 func debug_save_check() -> String:

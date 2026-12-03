@@ -41,7 +41,8 @@
 #   pull <前缀>             把 V100 上这个标签的截图取回来（文件名以 <前缀>_ 开头的）
 #   stop                    只停掉这个标签在 V100 上的游戏
 #   clean                   停掉并删掉 V100 上这个标签的目录（做完以后一定要执行，base 不用删）
-#   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1 → 四档的规矩自检 →
+#   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1 →
+#                             标题页（长卷：真正进游戏、认设备、存档读不出来、教一次、提示） → 四档的规矩自检 →
 #                             四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 →
 #                             关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 →
 #                             谜题关的道具（真游戏）→ 不动脑必输（真游戏） → 试玩入口，
@@ -54,6 +55,8 @@
 #   不在 PATH 里就用 SW_XVFB 指定）。各标签的根目录默认在家目录下的 shouwang-agents/，想放别处用 SW_ROOTS。
 #   Godot 缺动态库（比如 Vulkan 的加载库装在自己的目录里）就用 SW_LD_LIBRARY_PATH 加搜索路径。
 # 第一次在一台新服务器上用：先跑 SW_FULL=1 <标签> setup，把工程连同音频整份传过去当底版
+# 几个标签同时跑（比如把整轮回归切成几段，在 a1 到 a4 上同时跑）：每个标签都带上 SW_OWN_SAVE=1，存档各用各的；
+#   软件渲染每个实例只占五六个核，同一台机器上开四五个不互相拖慢
 # 临时指定难度：SW_RULESET=hard tools/playtest/agent.sh a7 auto campaign 2（四档的 id 见 resources/rulesets/）
 # 让机器人按真人每走一步想多久来走（默认 0.4 秒；夜巡是真的计时，机器人想都不想就量不出蜡烛的影响）：SW_AUTO_PACE=5 tools/playtest/agent.sh a7 auto campaign 2
 # 机器人每一步都打进日志（查它为什么跳不到的时侯用）：SW_AUTO_TRACE=1 tools/playtest/agent.sh a7 auto campaign 1
@@ -110,24 +113,32 @@ export SW_START_LEVEL="${SW_START_LEVEL:-}"  # 试玩：直接从第几关打起
 export SW_CHAR="${SW_CHAR:-0}"              # a7 pbots：选人界面上的第几张卡（守夜人 0、钓叟 1、船家少年 2、渔娘 3、货郎 4、小鼓手 5）。角色自己的关用它
 export SW_LEVEL_MAP="${SW_LEVEL_MAP:-4,8,12,18}"   # a7 pbots：四章各到第几关（头一套是 4,8,12,18；角色自己的 16 关是 6,10,14,18）
 export SW_BASE_CAMPAIGN="${SW_BASE_CAMPAIGN:-}"    # =1：游戏里不管选的是谁，都摆头一套（道具是钥匙）那 16 张。六位角色都有自己的关了，验头一套的时侯才用
+export SW_OWN_SAVE="${SW_OWN_SAVE:-}"    # =1：这个标签的游戏各用各的存档目录（XDG_DATA_HOME 指到标签目录下）。几个标签同时跑才用：
+                                         # 存档默认几个标签共用一份，一边换难度、一边读，互相搅
 export SW_TRANSITION="${SW_TRANSITION:-}"    # 换关过渡的样式：不写是平时用的墨迹晕开（ink）；random 是随机（河灯、石阶、水车、墨迹里每次抽一种）；
                                              # tiles 是原来的石砖墙；别的见 scripts/uis/transitions/。不写存档
+# 标题页平时是一张长卷，可是老的这一批测试都是从原来那一列按钮进的（click_btn PlayButton）：测试启动默认看原来那个标题页
+#（SW_UI_LAB=0，见 launch_v100.sh）。步骤文件是长卷自己的（tools/playtest/steps_lab_*.txt）才看长卷（SW_UI_LAB=2）。
+# 自己给了 SW_UI_LAB 的以给的为准
+export SW_UI_LAB="${SW_UI_LAB:-}"
+case "$2" in drive|smoke) case "${3:-}" in *steps_lab_*.txt) export SW_UI_LAB="${SW_UI_LAB:-2}" ;; esac ;; esac
 pull() {
 	mkdir -p "$OUT"
 	rsync -a -e "$SSH" --include "${1}_*" --exclude '*' "$HOST:$REMOTE/shots/" "$OUT/" && echo "截图已取回到 ${OUT}（文件名以 ${1}_ 开头）"
 }
-ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION SW_START_LEVEL=$SW_START_LEVEL SW_CHAR=$SW_CHAR SW_LEVEL_MAP=$SW_LEVEL_MAP SW_BASE_CAMPAIGN=$SW_BASE_CAMPAIGN"
+ENVS="SW_RUN=$SW_RUN SW_LOG=$SW_LOG SW_DEBUG_PORT=$SW_DEBUG_PORT SW_SNAP=$SW_SNAP SW_THREADS=$SW_THREADS SW_DISPLAYS='$SW_DISPLAYS' SW_RES=$SW_RES SW_RENDERER=$SW_RENDERER SW_RULESET=$SW_RULESET SW_AUTO_TRACE=$SW_AUTO_TRACE SW_AUTO_EAGER=$SW_AUTO_EAGER SW_OPENING=$SW_OPENING SW_BOOT_WAIT=$SW_BOOT_WAIT SW_OPENING_TRACE=$SW_OPENING_TRACE SW_STAGE=$SW_STAGE SW_GODOT=$SW_GODOT SW_XVFB=$SW_XVFB SW_LD_LIBRARY_PATH=$SW_LD_LIBRARY_PATH SW_AUDIO=$SW_AUDIO SW_AUTO_PACE=$SW_AUTO_PACE SW_TRANSITION=$SW_TRANSITION SW_START_LEVEL=$SW_START_LEVEL SW_CHAR=$SW_CHAR SW_LEVEL_MAP=$SW_LEVEL_MAP SW_BASE_CAMPAIGN=$SW_BASE_CAMPAIGN SW_OWN_SAVE=$SW_OWN_SAVE SW_UI_LAB=$SW_UI_LAB"
 BIN="$REMOTE/shouwang.x86_64"
 # 服务器上跑测试的脚本（tools/playtest/*_v100.sh、rc.sh）。以前只在 setup 的时侯传一回，本地改了要再跑一遍 setup 才生效，
 # 忘了的话跑的还是旧的（2026-11-27 改过关流程的脚本就这样跑过一回旧的）。所以现在每回要用之前都先传一遍
-BIN_SCRIPTS="rc launch_v100 stop_v100 drive_v100 snap_levels_v100 flowtest_v100 aspect_v100 mechanics_v100 autoplay_v100 record_versus_v100 record_transition_v100 versus_bots_v100 puzzle_bots_v100 record_puzzle_v100 record_opening_v100 record_lobby_v100 record_stage_v100"
+BIN_SCRIPTS="rc launch_v100 stop_v100 drive_v100 snap_levels_v100 flowtest_v100 aspect_v100 mechanics_v100 autoplay_v100 record_versus_v100 record_transition_v100 versus_bots_v100 puzzle_bots_v100 record_puzzle_v100 record_opening_v100 record_lobby_v100 record_stage_v100 record_lab_v100"
 push_bin() {
 	files=(); for name in $BIN_SCRIPTS; do files+=("$ROOT/tools/playtest/$name.sh"); done
 	scp -q -o ConnectTimeout=30 -o BatchMode=yes "${files[@]}" "$HOST:$REMOTE/bin/" || { echo "传不了 tools/playtest/ 里的测试脚本到 $REMOTE/bin/"; exit 1; }
 }
 EXCLUDE="--exclude .git --exclude .godot --exclude builds --exclude .DS_Store --exclude *.tmp --exclude __pycache__ --exclude tools/playtest"
 # 原作的两首曲子和音效很大，建环境的时侯从 base 复制过来，平时同步不传；开场动画的声音是我们自己的、很小，照常同步
-[ "$TAG" != base ] && EXCLUDE="$EXCLUDE --include assets/audio/opening --include 'assets/audio/opening/***' --exclude 'assets/audio/*'"
+# 界面试验稿自己那几个小声音（tools/audio/ui_lab_sfx.py 生成的）很小，也照常同步
+[ "$TAG" != base ] && EXCLUDE="$EXCLUDE --include assets/audio/opening --include 'assets/audio/opening/***' --include assets/audio/sfx/ui_lab --include 'assets/audio/sfx/ui_lab/***' --exclude 'assets/audio/*'"
 case "$CMD" in
 	# 用得到服务器上那几个脚本的命令，先把脚本传上去
 	setup|sync|check|boards|rates|export|fetch|pull|clean|all) ;;
@@ -168,7 +179,8 @@ sed 's/\x1b\[[0-9;]*m//g' "$R/boot.log" | grep -A4 'SCRIPT ERROR\|is not compili
 REMOTE_SH
 		code=$?
 		# 原作音频的 .import 本来就在仓库里，不用取；开场声音的 .import 是新导入出来的，要取回来
-		rsync -a -e "$SSH" --exclude '.godot/' --include 'assets/audio/opening/' --include 'assets/audio/opening/*.import' --exclude 'assets/audio/*' --include '*/' --include '*.import' --include '*.uid' --exclude '*' "$HOST:$REMOTE/project/" "$ROOT/"
+		rsync -a -e "$SSH" --exclude '.godot/' --include 'assets/audio/opening/' --include 'assets/audio/opening/*.import' \
+			--include 'assets/audio/sfx/' --include 'assets/audio/sfx/ui_lab/' --include 'assets/audio/sfx/ui_lab/*.import' --exclude 'assets/audio/*' --include '*/' --include '*.import' --include '*.uid' --exclude '*' "$HOST:$REMOTE/project/" "$ROOT/"
 		exit $code ;;
 	boards)
 		$SSH "$HOST" bash -s "$REMOTE" <<'REMOTE_SH'
@@ -213,6 +225,17 @@ else
 fi
 REMOTE_SH
 		exit ${PIPESTATUS[0]} ;;
+	lab)
+		# lab <1|2|3> [秒数=24] [每秒几张=24]：录一段界面试验稿（scripts/uis/lab/）的演示，画面和声音一起录，
+		# 帧和声音取回到 builds/ui_lab/rec<第几版>/，再拼成视频：tools/playtest/assemble_lab.sh <第几版>
+		#   第 6 个参数带上设备（touch / desktop / pad）是录"操作提示"的那一段：tools/playtest/assemble_lab.sh 2 30 _touch
+		VER="${3:-1}"; SECS="${4:-24}"; FPS="${5:-24}"; DEV="${6:-}"
+		SUF=""; [ -n "$DEV" ] && SUF="_$DEV"
+		$SSH "$HOST" "$ENVS bash $REMOTE/bin/record_lab_v100.sh $REMOTE/project $VER $SECS $FPS $DEV" | cut -c1-300
+		code=${PIPESTATUS[0]}
+		mkdir -p "$ROOT/builds/ui_lab/rec$VER$SUF"
+		rsync -a --delete -e "$SSH" "$HOST:/tmp/sw_lab${VER}${SUF}_$TAG/" "$ROOT/builds/ui_lab/rec$VER$SUF/" && echo "帧和声音已取回到 builds/ui_lab/rec$VER$SUF/"
+		exit $code ;;
 	drive)
 		STEPS="$3"; PREFIX="${4:-run}"
 		scp -q -o ConnectTimeout=30 -o BatchMode=yes "$STEPS" "$HOST:$REMOTE/steps.txt" || exit 1
@@ -362,6 +385,12 @@ REMOTE_SH
 		for step in import boards "flow campaign" "flow endless" aspect mechanics "auto campaign 1"; do
 			echo "========== $step =========="
 			"$0" "$TAG" $step || { echo "RESULT 完整回归：没过，停在「$step」"; exit 1; }
+		done
+		# 标题页是一张长卷（steps_lab_*：agent.sh 认得文件名，带着 SW_UI_LAB=2 跑；别的测试看原来那一列按钮）：真正进游戏——
+		# 巡夜、长夜、玩过一局对战以后——认设备、存档读不出来、纪录 / 设置 / 对战的交接；教一次；三样设备的提示和键盘那一路
+		for f in lab_enter lab_teach lab_hints; do
+			echo "========== 标题页（长卷）：$f =========="
+			env SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive "tools/playtest/steps_$f.txt" "$f" || { echo "RESULT 完整回归：没过，停在「标题页（长卷）：$f」"; exit 1; }
 		done
 		# 四档的规矩在游戏里的样子（旗子、蜡烛、放灯、灯灭、重来按钮），每一档各跑一遍
 		for t in easy normal hard extreme; do

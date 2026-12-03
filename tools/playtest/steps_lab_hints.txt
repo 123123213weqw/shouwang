@@ -1,0 +1,56 @@
+# 第二版的操作提示：触屏、电脑、掌机各一套（遥控用 debug_device 切着看），卷首底下的示范，两头的箭头，圈旁边的"怎么确认"，
+# 键盘不用鼠标也能走（方向键翻页、上下挪、回车盖章）
+# SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_hints.txt hints
+# 先清掉存档里"教程看过了"的记录：服务器上的存档留着上几回的，教程该从头教
+call pad_adapter.gd debug_tutorial_reset
+call autoload/ui_lab.gd debug_open 2
+sleep 0.6
+snap desktop_start
+sleep 1.3
+snap desktop_gesture
+call autoload/ui_lab.gd call_lab debug_device touch
+sleep 0.7
+snap touch_start
+sleep 1.2
+snap touch_gesture
+call autoload/ui_lab.gd call_lab debug_device pad
+sleep 0.5
+snap pad_start
+sleep 0.45
+snap pad_gesture
+# 翻到去处，指针停在巡夜上：朱笔圈旁边写怎么确认
+call autoload/ui_lab.gd call_lab debug_step 1
+sleep 1.4
+move 325 338
+sleep 0.9
+snap pad_focus
+call autoload/ui_lab.gd call_lab debug_device touch
+sleep 0.5
+snap touch_focus
+call autoload/ui_lab.gd call_lab debug_device desktop
+sleep 0.5
+snap desktop_focus
+# 键盘：左键翻回卷首，圈落在尾一项（设置）上；上键挪到纪录；回车盖章
+key Left
+sleep 1.4
+snap keys_title
+call autoload/ui_lab.gd debug_state
+key Up
+sleep 0.6
+snap keys_focus
+call autoload/ui_lab.gd debug_state
+key Enter
+sleep 1.6
+snap keys_stamped
+click_btn LeaderBoardReturnButton
+sleep 1.6
+call autoload/ui_lab.gd debug_state
+call autoload/ui_lab.gd call_lab debug_device auto
+call autoload/ui_lab.gd debug_state
+call autoload/ui_lab.gd debug_open 0
+sleep 0.5
+snap closed
+ui
+# 摘下来看的是原来那个标题页（不再自己挂回去）；换版的那几个字平时收着
+call autoload/ui_lab.gd debug_pick 0
+call autoload/ui_lab.gd debug_state
