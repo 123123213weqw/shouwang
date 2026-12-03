@@ -19,6 +19,8 @@ var _cursor_pos := Vector2.ZERO
 var _click_state := 0
 var _click_target := Vector2.ZERO
 var _a_prev := false
+var _pad_forced := false          # 调试遥控（debug_pad_cursor）：没有手柄的机器上也按接着手柄来
+var _a_forced_until := 0          # 调试遥控（debug_pad_a）：到这个时刻为止算手柄的 A 正按着
 var _burst_left := 0
 var _burst_phase := -1
 var _burst_done := {}
@@ -70,7 +72,7 @@ func _process(delta: float) -> void:
 	if _cursor == null:
 		return
 	var size: Vector2 = get_viewport().get_visible_rect().size
-	var pad_connected := Input.get_connected_joypads().size() > 0
+	var pad_connected := has_pad()
 	_cursor.visible = pad_connected
 	# 正在执行一个排队的点击（遥控的 click，或者手柄的 A）：这三帧里别再推虚拟光标的位置。
 	# 中间那一帧的"移回光标处"会把按钮的按下状态取消掉——掌机接着手柄，每帧都在推，遥控的点击就一直点不动
@@ -82,7 +84,7 @@ func _process(delta: float) -> void:
 		_push_motion(_cursor_pos)
 	# 排队的点击不依赖手柄是否连着
 	var hovered: Control = get_viewport().gui_get_hovered_control()
-	var a_now := pad_connected and _any_pad_button(JOY_BUTTON_A)
+	var a_now := pad_connected and (_any_pad_button(JOY_BUTTON_A) or Time.get_ticks_msec() < _a_forced_until)
 	if a_now and not _a_prev and hovered != null and _click_state == 0:
 		_click_target = _cursor_pos
 		_click_state = 1
@@ -155,6 +157,30 @@ func _any_pad_button(index: JoyButton) -> bool:
 		if Input.is_joy_button_pressed(dev, index):
 			return true
 	return false
+
+## 现在按不按"接着手柄"算：真接着一个，或者调试遥控让按接着算（debug_pad_cursor——服务器上没有手柄，
+## 演掌机上的那一路要它）
+func has_pad() -> bool:
+	return Input.get_connected_joypads().size() > 0 or _pad_forced
+
+## 把手柄的虚拟光标挪到画面上的 p。长卷用（scripts/uis/lab/lab_scroll.gd 的 _pad_cursor_to）：
+## 翻到去处那一段的时侯它落到"巡夜"上，滚到同伴那一段的时侯落到头一位结识的同伴上
+func place_cursor(p: Vector2) -> void:
+	_cursor_pos = p
+
+## 自动测试用：没有手柄的机器上也按接着手柄来——虚拟光标露面，每帧推它的位置（同真接着手柄）。
+## 长卷在掌机上的那一路（肩键翻页、光标自己落到该落的那一项上、A 盖章）要在服务器上走一遍，靠的是它
+##   call pad_adapter.gd debug_pad_cursor 1     按接着手柄来
+##   call pad_adapter.gd debug_pad_cursor 0     照旧
+func debug_pad_cursor(on: int) -> String:
+	_pad_forced = on != 0
+	return "OK %s" % ("按接着手柄来：虚拟光标露面" if _pad_forced else "照旧，有没有手柄看真接着的")
+
+## 自动测试用：算按了一下手柄的 A——不挪虚拟光标，就在它现在停的位置点一下（掌机上按 A 走的就是这一段）
+##   call pad_adapter.gd debug_pad_a
+func debug_pad_a() -> String:
+	_a_forced_until = Time.get_ticks_msec() + 150
+	return "OK 按了一下 A（虚拟光标停在 %.0f,%.0f）" % [_cursor_pos.x, _cursor_pos.y]
 
 # ---------- 合成鼠标事件（分三帧：移动、按下、抬起）----------
 func _push_motion(p: Vector2) -> void:
