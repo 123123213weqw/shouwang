@@ -14,6 +14,9 @@ const STICK_DEADZONE := 0.25
 
 var _srv := TCPServer.new()
 var _clients: Array = []
+var _client_since: Dictionary = {}  # 每个连着的客户端是哪一刻连上的（毫秒，键是那个连接）
+const CLIENT_PATIENCE_MS := 2000    # 连上以后这么久还没发来一条命令，就不等它了。这个口是一条命令一个连接，没有连着干等的道理
+var _chatter: Array = []            # 调试遥控（debug_port_chatter）开着的几个不发命令的连接
 var _cursor: Control
 var _cursor_pos := Vector2.ZERO
 var _click_state := 0
@@ -168,6 +171,98 @@ func has_pad() -> bool:
 func place_cursor(p: Vector2) -> void:
 	_cursor_pos = p
 
+## 自动测试用（tools/playtest/steps_port.txt）：开 n 个"连着但不发命令"的客户端连接，手一直拉着不松。
+## 引擎 4.5 里 get_status 只回缓存的状态，客户端连接要自己 poll 才会从"正连"变成"连着"；服务器沙箱里
+## 也要等它连上了才把这条连接交给监听口（掌机上内核是立刻交的）
+##   call pad_adapter.gd debug_port_chatter 5
+func debug_port_chatter(n: int) -> String:
+	for i in n:
+		var peer := StreamPeerTCP.new()
+		if peer.connect_to_host("127.0.0.1", port) != OK:
+			return "RESULT 调试口：没过，第 %d 个连接连不上" % (i + 1)
+		for t in 20:
+			peer.poll()
+			if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+				break
+			OS.delay_msec(20)
+		if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+			peer.disconnect_from_host()
+			return "RESULT 调试口：没过，第 %d 个连接连了 0.4 秒还没连上" % (i + 1)
+		_chatter.append(peer)
+	return "OK 开了 %d 个连着不发命令的连接（手拉着不松）" % n
+
+## 一组连接各自的状态：没连 ×a 正连 ×b 连着 ×c 出错 ×d
+func _statuses(peers: Array) -> String:
+	var counts := [0, 0, 0, 0]
+	for peer: StreamPeerTCP in peers:
+		counts[clampi(peer.get_status(), 0, 3)] += 1
+	var names := ["没连", "正连", "连着", "出错"]
+	var out := ""
+	for i in 4:
+		if counts[i] > 0:
+			out += " %s ×%d" % [names[i], counts[i]]
+	return out.strip_edges()
+
+## 自动测试用：调试口现在留着几个客户端连接（正发着这条命令的那一个也算在内）。
+## 连上不发命令的那些过了 CLIENT_PATIENCE_MS 就该被请走（见 _pump_remote）。want 是该留着几个；
+## held 是 debug_port_chatter 开的那些里现在还连着的个数（-1 是不查）。查了并且过了以后才把拉着的放手
+##   call pad_adapter.gd debug_port_clients 6 5      开了半秒后：都还在
+##   call pad_adapter.gd debug_port_clients 1 0      过了两秒：都被请走，对头那边的连接也跟着断了
+func debug_port_clients(want: int, held := -1) -> String:
+	var got := _clients.size()
+	var still := 0
+	for peer: StreamPeerTCP in _chatter:
+		peer.poll()  # 对头挂断了，要 poll 一回才看得出来
+		if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+			still += 1
+	var detail := "（开着 %d 个，还连着 %d 个；表里各连接的状态：%s）" % [_chatter.size(), still, _statuses(_clients)]
+	if got == want and (held < 0 or still == held):
+		if held >= 0:
+			_chatter.clear()
+		return "RESULT 调试口：通过（留着 %d 个连接）%s" % [got, detail]
+	return "RESULT 调试口：没过，留着 %d 个连接，该是 %d 个；该连着 %d 个%s" % [got, want, held, detail]
+
+## 自动测试用，分两步（调试口不等带 await 的函数，所以一条命令只做一半）：
+##   call pad_adapter.gd debug_port_blank         连上、只发一个回车，挂着不等
+##   call pad_adapter.gd debug_port_blank_check   过一会儿再查：它该得到了一声回话、并且被挂断（以前是留着不答、连着就不放）
+var _blank: StreamPeerTCP = null
+
+func debug_port_blank() -> String:
+	_blank = StreamPeerTCP.new()
+	if _blank.connect_to_host("127.0.0.1", port) != OK:
+		return "RESULT 调试口（只发回车）：没过，连不上"
+	# 非阻塞的连接刚发起时还没算连上，这会儿往里写是写不进去的：先等它连上
+	for i in 20:
+		_blank.poll()
+		if _blank.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+			break
+		OS.delay_msec(20)
+	if _blank.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return "RESULT 调试口（只发回车）：没过，连了 0.4 秒还没连上"
+	_blank.put_data("\n".to_utf8_buffer())
+	return "OK 发了一个回车（下一条命令 debug_port_blank_check 查回话）"
+
+func debug_port_blank_check() -> String:
+	if _blank == null:
+		return "RESULT 调试口（只发回车）：没过，先调 debug_port_blank"
+	var peer := _blank
+	_blank = null
+	# 回话和挂断不一定同时到：一边收一边等，最多等两秒
+	var reply := ""
+	var gone := false
+	for i in 40:
+		peer.poll()
+		gone = peer.get_status() != StreamPeerTCP.STATUS_CONNECTED
+		if gone:
+			break
+		var n := peer.get_available_bytes()
+		if n > 0:
+			reply += peer.get_utf8_string(n)
+		OS.delay_msec(50)
+	if reply.begins_with("ERR 没有命令") and gone:
+		return "RESULT 调试口（只发回车）：通过（答了一声就挂断）"
+	return "RESULT 调试口（只发回车）：没过，回的是「%s」，挂断=%s" % [reply.strip_edges(), gone]
+
 ## 自动测试用：没有手柄的机器上也按接着手柄来——虚拟光标露面，每帧推它的位置（同真接着手柄）。
 ## 长卷在掌机上的那一路（肩键翻页、光标自己落到该落的那一项上、A 盖章）要在服务器上走一遍，靠的是它
 ##   call pad_adapter.gd debug_pad_cursor 1     按接着手柄来
@@ -200,22 +295,35 @@ func _push_button(p: Vector2, pressed: bool) -> void:
 # ---------- 调试遥控 ----------
 func _pump_remote() -> void:
 	if _srv.is_connection_available():
-		_clients.append(_srv.take_connection())
+		var newcomer := _srv.take_connection()
+		_clients.append(newcomer)
+		_client_since[newcomer] = Time.get_ticks_msec()
 	for i in range(_clients.size() - 1, -1, -1):
 		var c: StreamPeerTCP = _clients[i]
-		if c.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		var connected := c.get_status() == StreamPeerTCP.STATUS_CONNECTED
+		# 连上却不发命令的（2026-12-03 掌机上有个观察脚本把命令写进了没人读的管道，就是这样连一回留一个，攒了 73 个，
+		# 每一帧挨个问一遍）：对头关没关得 poll 一回才知道（get_status 回的是缓存），所以照连上多久算，到了数就请它走
+		if not connected or Time.get_ticks_msec() - int(_client_since.get(c, 0)) > CLIENT_PATIENCE_MS:
+			c.disconnect_from_host()
 			_clients.remove_at(i)
+			_client_since.erase(c)
 			continue
 		var n := c.get_available_bytes()
 		if n <= 0:
 			continue
 		var line: String = c.get_data(n)[1].get_string_from_utf8().strip_edges()
 		if line.is_empty():
+			# 只发来一个回车（或者发来的不是文字）：也答一声、挂断，别让它挂着没完
+			c.put_data("ERR 没有命令\n".to_utf8_buffer())
+			c.disconnect_from_host()
+			_clients.remove_at(i)
+			_client_since.erase(c)
 			continue
 		c.put_data((_handle(line) + "\n").to_utf8_buffer())
 		# 答完就挂断：客户端读到结尾符立刻返回，不用干等到超时（一条命令一个连接）
 		c.disconnect_from_host()
 		_clients.remove_at(i)
+		_client_since.erase(c)
 		continue
 
 func _handle(line: String) -> String:

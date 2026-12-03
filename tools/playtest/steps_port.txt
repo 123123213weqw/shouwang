@@ -1,0 +1,15 @@
+# 调试口：连上却不发命令的连接，过两秒（CLIENT_PATIENCE_MS）要被请走；只发一个回车的，答一声就挂断。
+# 2026-12-03 掌机上有个观察脚本把命令写进了没人读的管道，游戏一回都没收到；它连一回留一个连接，攒了 73 个，每一帧挨个问一遍。
+#   SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh <标签> drive tools/playtest/steps_port.txt port
+sleep 2
+call pad_adapter.gd debug_port_chatter 5
+sleep 0.5
+# 连接数里算上了"正发着这条命令的那一个"：5 个不开口的 + 它 = 6，都还在
+call pad_adapter.gd debug_port_clients 6 5
+sleep 3
+# 两秒到了：5 个不开口的都被请走，对头那边的连接跟着断
+call pad_adapter.gd debug_port_clients 1 0
+# 只发一个回车的：答一声就挂断，不留着
+call pad_adapter.gd debug_port_blank
+sleep 0.5
+call pad_adapter.gd debug_port_blank_check
