@@ -1069,6 +1069,16 @@ SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all                 # 以后和�
 
 每个标签在服务器上有一套独立的目录、端口和虚拟显示，几个任务可以同时跑。截图取回到 `builds/shots/<标签>/`。每回跑测试命令之前，`tools/playtest/` 里服务器上要用的脚本（`*_v100.sh`、`rc.sh`）会先传上去；以前只在 `setup` 的时侯传一回，本地改了忘了再传，跑的还是旧的。
 
+整轮回归串行要 2 小时。嫌慢就分四段同时跑：`all` 就是 `head`、`rules`、`mid`、`tail` 四段按顺序跑，`tools/playtest/agent.sh a1 part head` 只跑其中一段。
+四个标签各跑一段、同时开，软件渲染下 25 分钟左右跑完：
+
+```bash
+for p in a1:head a2:rules a3:mid a4:tail; do SW_OWN_SAVE=1 tools/playtest/agent.sh "${p%%:*}" part "${p#*:}" > "builds/part_${p%%:*}.log" 2>&1 & sleep 30; done; wait
+```
+
+同时跑都带上 `SW_OWN_SAVE=1`：存档默认几个标签共用一份，一边换难度、一边读，互相搅；带上以后这个标签各用各的存档目录（头一回从公用那份复制一份当底，
+步骤文件都默认「玩法卡片都看过了」）。`setup`、`sync` 一个标签一个标签地做，别四个同时连服务器。
+
 换一档难度来测：`SW_RULESET=hard tools/playtest/agent.sh a7 auto campaign 2`。四档的 id 是 `easy`、`normal`、`hard`、`extreme`。这样指定不写存档。
 
 四档的规矩在游戏里的样子（旗子、蜡烛、放灯、灯灭、重来按钮），每一档各跑一遍：

@@ -47,6 +47,8 @@
 #                             关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 →
 #                             谜题关的道具（真游戏）→ 不动脑必输（真游戏） → 试玩入口，
 #                             哪一步没过就停在那一步
+#   part <head|rules|mid|tail> 整轮回归的一段（all 就是这四段按顺序跑）。四个标签各跑一段、同时开，25 分钟左右就跑完：
+#                             SW_OWN_SAVE=1 tools/playtest/agent.sh a1 part head（别的标签跑 rules、mid、tail，见 reg_head 前面的说明）
 # 截图取回到 $SW_OUT（默认 builds/shots/<标签>/）。开了游戏的命令哪一步没过，退出码就不是 0。
 # 换一台服务器跑（比如和别的任务错开）：SW_HOST 设成 ~/.ssh/config 里的别名就行，别的不用动。默认是 WZU_V100。
 #   SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all
@@ -135,13 +137,104 @@ push_bin() {
 	files=(); for name in $BIN_SCRIPTS; do files+=("$ROOT/tools/playtest/$name.sh"); done
 	scp -q -o ConnectTimeout=30 -o BatchMode=yes "${files[@]}" "$HOST:$REMOTE/bin/" || { echo "传不了 tools/playtest/ 里的测试脚本到 $REMOTE/bin/"; exit 1; }
 }
+# 整轮回归分四段：all 按这个顺序全跑；part <段> 只跑一段（head / rules / mid / tail）。分段的用处是并发——
+# 四个标签各跑一段、同时开，软件渲染下 25 分钟左右跑完，串行要 2 小时（2026-12-03）：
+#   for p in a1:head a2:rules a3:mid a4:tail; do SW_OWN_SAVE=1 tools/playtest/agent.sh "${p%%:*}" part "${p#*:}" > "builds/part_${p%%:*}.log" 2>&1 & sleep 30; done; wait
+# 同时跑都带上 SW_OWN_SAVE=1（存档各用各的）；开头错开半分钟，别几个一起连服务器（四个同时同步，rsync 卡了 14 分钟一起断过）。
+# 四段的长短：head 十来分钟，rules、mid、tail 各二十来分钟。all 里加了步骤，记着归到某一段里
+reg_head() {
+	for step in import boards "flow campaign" "flow endless" aspect mechanics "auto campaign 1"; do
+		echo "========== $step =========="
+		"$0" "$TAG" $step || { echo "RESULT 完整回归：没过，停在「$step」"; return 1; }
+	done
+	# 标题页是一张长卷（steps_lab_*：agent.sh 认得文件名，带着 SW_UI_LAB=2 跑；别的测试看原来那一列按钮）：真正进游戏——
+	# 巡夜、长夜、玩过一局对战以后——认设备、存档读不出来、纪录 / 设置 / 对战的交接；教一次；三样设备的提示和键盘那一路
+	for f in lab_enter lab_teach lab_hints; do
+		echo "========== 标题页（长卷）：$f =========="
+		env SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive "tools/playtest/steps_$f.txt" "$f" || { echo "RESULT 完整回归：没过，停在「标题页（长卷）：$f」"; return 1; }
+	done
+}
+
+reg_rules() {
+	# 四档的规矩在游戏里的样子（旗子、蜡烛、放灯、灯灭、重来按钮），每一档各跑一遍
+	for t in easy normal hard extreme; do
+		echo "========== 规矩自检 $t =========="
+		SW_RULESET=$t "$0" "$TAG" drive tools/playtest/steps_rules.txt "rules_$t" || { echo "RESULT 完整回归：没过，停在「规矩自检 $t」"; return 1; }
+	done
+	# 右上角那一行（更鼓、旗子、蜡烛）没压着别的，每一档各跑一遍：连击那一行在左上角，以前旗子、蜡烛压在它底下
+	for t in easy normal hard extreme; do
+		echo "========== 右上角那一行 $t =========="
+		SW_RULESET=$t "$0" "$TAG" drive tools/playtest/steps_hud.txt "hud_$t" || { echo "RESULT 完整回归：没过，停在「右上角那一行 $t」"; return 1; }
+	done
+	# 玩到一半换难度：暂停菜单里的加减器、结算面板上的加减器
+	echo "========== 换难度 =========="
+	"$0" "$TAG" drive tools/playtest/steps_difficulty.txt difficulty || { echo "RESULT 完整回归：没过，停在「换难度」"; return 1; }
+	# 临时指定的难度、开场不写进共用的测试存档
+	echo "========== 存档隔离 =========="
+	SW_RULESET=hard SW_OPENING=off "$0" "$TAG" drive tools/playtest/steps_save.txt save_isolation || { echo "RESULT 完整回归：没过，停在「存档隔离」"; return 1; }
+	# 标题页那条河上的灯画在界面底下（难度页的字被河灯盖住过）：河上凑满灯，开着难度页、设置页各量一遍
+	echo "========== 河灯的层级 =========="
+	SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_river_layers.txt riverlayers || { echo "RESULT 完整回归：没过，停在「河灯的层级」"; return 1; }
+}
+
+reg_mid() {
+	# 对战（scripts/versus/）：标题页的入口和选择面板；五种玩法各打一局（主角交给机器人），顺便查对战的局没套标题页上选的难度
+	#（所以那一步故意带着 SW_RULESET=extreme）；"重来"刷新一局；要在棋盘上选目标的技能；关卡左上角的"返回"先叫出暂停菜单；
+	# 技能只在游戏里放（菜单开着、光标停在按钮上都不放）
+	for v in versus:对战入口 versus_play:五种对战 restart:对战重来 aim:技能选目标 aim2:钓叟收灯 hud_back:关卡里的返回 skill:技能只在游戏里放; do
+		f="${v%%:*}"; name="${v#*:}"
+		echo "========== ${name} =========="
+		extra=""
+		[ "$f" = versus_play ] && extra="SW_RULESET=extreme"
+		env SW_OPENING=off SW_BOOT_WAIT=2 ${extra:+"$extra"} "$0" "$TAG" drive "tools/playtest/steps_${f}.txt" "$f" || { echo "RESULT 完整回归：没过，停在「${name}」"; return 1; }
+	done
+	# 换关的过渡：scripts/uis/transitions/ 里有的每一种各量两趟——盖住、掀开的时侯卡没卡、长短对不对（涟漪开合不进随机，文件在，也量）
+	echo "========== 换关的过渡 =========="
+	for f in "$ROOT"/scripts/uis/transitions/transition_*.gd; do
+		[ -e "$f" ] || continue
+		# 只量样式：目录里还有不是样式的文件（墨迹那一层用来排查的节点 transition_ink_layer.gd，继承的是贴图控件），
+		# 当成样式开起来会报类型不对
+		grep -q "^extends TransitionStyle" "$f" || continue
+		name="$(basename "$f" .gd)"; name="${name#transition_}"
+		echo "---------- 过渡 $name ----------"
+		SW_TRANSITION="$name" SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition.txt "trans_$name" || { echo "RESULT 完整回归：没过，停在「换关的过渡 $name」"; return 1; }
+	done
+	# 上面按文件扫的时候涟漪开合也量过了（它的文件在）；原来的石砖墙没有文件，单独量一遍。两种都不进随机，但还留着、能单独指定
+	echo "---------- 过渡 tiles（原来的，不进随机的）----------"
+	SW_TRANSITION=tiles SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition.txt trans_tiles || { echo "RESULT 完整回归：没过，停在「换关的过渡 tiles」"; return 1; }
+	echo "---------- 过渡 随机（备选，SW_TRANSITION=random）----------"
+	SW_TRANSITION=random SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition_random.txt trans_random || { echo "RESULT 完整回归：没过，停在「换关的过渡 随机」"; return 1; }
+	# 走不动了：步数用完、刚离开的脆格还在长，要出结算；脆格长回来以后又要能跳（掌机上卡住过）
+	echo "========== 走不动了 =========="
+	"$0" "$TAG" drive tools/playtest/steps_stuck.txt stuck || { echo "RESULT 完整回归：没过，停在「走不动了」"; return 1; }
+}
+
+reg_tail() {
+	# 关卡的规矩（更鼓、追影）在游戏里的样子，顺带第四章六张图各载入一遍。规矩、道具、不动脑必输这三步验的是头一套（道具是钥匙）那 16 张：
+	# 六位角色都有自己的关了，叫游戏摆头一套（SW_BASE_CAMPAIGN=1）
+	echo "========== 关卡的规矩 =========="
+	SW_BASE_CAMPAIGN=1 "$0" "$TAG" drive tools/playtest/steps_twists.txt twists || { echo "RESULT 完整回归：没过，停在「关卡的规矩」"; return 1; }
+	# 谜题关：解得出、钥匙必需、不动脑的过不了、活路宽度
+	echo "========== 谜题把关 =========="
+	"$0" "$TAG" puzzles || { echo "RESULT 完整回归：没过，停在「谜题把关」"; return 1; }
+	# 谜题关在真游戏里逐件验道具：每一跳跳以前离线先算，落地以后逐格比对（斗笠、食盒、纸伞、断桥、草鞋、水车、铜钱、钓竿、捞网）
+	echo "========== 谜题关的道具（真游戏） =========="
+	SW_BASE_CAMPAIGN=1 "$0" "$TAG" drive tools/playtest/steps_puzzles.txt puzzles || { echo "RESULT 完整回归：没过，停在「谜题关的道具」"; return 1; }
+	# 谜题关在真游戏里：三台不动脑的机器人逐关都输，照解法走的逐关都过
+	echo "========== 不动脑必输（真游戏） =========="
+	SW_BASE_CAMPAIGN=1 "$0" "$TAG" pbots || { echo "RESULT 完整回归：没过，停在「不动脑必输」"; return 1; }
+	# 试玩入口：直接从第 13 关打起，不记成绩
+	echo "========== 试玩入口 =========="
+	"$0" "$TAG" practice || { echo "RESULT 完整回归：没过，停在「试玩入口」"; return 1; }
+}
+
 EXCLUDE="--exclude .git --exclude .godot --exclude builds --exclude .DS_Store --exclude *.tmp --exclude __pycache__ --exclude tools/playtest"
 # 原作的两首曲子和音效很大，建环境的时侯从 base 复制过来，平时同步不传；开场动画的声音是我们自己的、很小，照常同步
 # 界面试验稿自己那几个小声音（tools/audio/ui_lab_sfx.py 生成的）很小，也照常同步
 [ "$TAG" != base ] && EXCLUDE="$EXCLUDE --include assets/audio/opening --include 'assets/audio/opening/***' --include assets/audio/sfx/ui_lab --include 'assets/audio/sfx/ui_lab/***' --exclude 'assets/audio/*'"
 case "$CMD" in
 	# 用得到服务器上那几个脚本的命令，先把脚本传上去
-	setup|sync|check|boards|rates|export|fetch|pull|clean|all) ;;
+	setup|sync|check|boards|rates|export|fetch|pull|clean|all|part) ;;
 	*) push_bin ;;
 esac
 case "$CMD" in
@@ -382,80 +475,16 @@ REMOTE_SH
 	clean)
 		$SSH "$HOST" "$ENVS bash $REMOTE/bin/stop_v100.sh $REMOTE/project; rm -rf $REMOTE /tmp/sw_snap_$TAG.jpg /tmp/sw_snap_$TAG.png /tmp/sw_snap_${TAG}_P*.png; echo \"已删除 V100 上的 $REMOTE\"" ;;
 	all)
-		for step in import boards "flow campaign" "flow endless" aspect mechanics "auto campaign 1"; do
-			echo "========== $step =========="
-			"$0" "$TAG" $step || { echo "RESULT 完整回归：没过，停在「$step」"; exit 1; }
+		for part in head rules mid tail; do
+			"reg_$part" || exit 1
 		done
-		# 标题页是一张长卷（steps_lab_*：agent.sh 认得文件名，带着 SW_UI_LAB=2 跑；别的测试看原来那一列按钮）：真正进游戏——
-		# 巡夜、长夜、玩过一局对战以后——认设备、存档读不出来、纪录 / 设置 / 对战的交接；教一次；三样设备的提示和键盘那一路
-		for f in lab_enter lab_teach lab_hints; do
-			echo "========== 标题页（长卷）：$f =========="
-			env SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive "tools/playtest/steps_$f.txt" "$f" || { echo "RESULT 完整回归：没过，停在「标题页（长卷）：$f」"; exit 1; }
-		done
-		# 四档的规矩在游戏里的样子（旗子、蜡烛、放灯、灯灭、重来按钮），每一档各跑一遍
-		for t in easy normal hard extreme; do
-			echo "========== 规矩自检 $t =========="
-			SW_RULESET=$t "$0" "$TAG" drive tools/playtest/steps_rules.txt "rules_$t" || { echo "RESULT 完整回归：没过，停在「规矩自检 $t」"; exit 1; }
-		done
-		# 右上角那一行（更鼓、旗子、蜡烛）没压着别的，每一档各跑一遍：连击那一行在左上角，以前旗子、蜡烛压在它底下
-		for t in easy normal hard extreme; do
-			echo "========== 右上角那一行 $t =========="
-			SW_RULESET=$t "$0" "$TAG" drive tools/playtest/steps_hud.txt "hud_$t" || { echo "RESULT 完整回归：没过，停在「右上角那一行 $t」"; exit 1; }
-		done
-		# 玩到一半换难度：暂停菜单里的加减器、结算面板上的加减器
-		echo "========== 换难度 =========="
-		"$0" "$TAG" drive tools/playtest/steps_difficulty.txt difficulty || { echo "RESULT 完整回归：没过，停在「换难度」"; exit 1; }
-		# 临时指定的难度、开场不写进共用的测试存档
-		echo "========== 存档隔离 =========="
-		SW_RULESET=hard SW_OPENING=off "$0" "$TAG" drive tools/playtest/steps_save.txt save_isolation || { echo "RESULT 完整回归：没过，停在「存档隔离」"; exit 1; }
-		# 标题页那条河上的灯画在界面底下（难度页的字被河灯盖住过）：河上凑满灯，开着难度页、设置页各量一遍
-		echo "========== 河灯的层级 =========="
-		SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_river_layers.txt riverlayers || { echo "RESULT 完整回归：没过，停在「河灯的层级」"; exit 1; }
-		# 对战（scripts/versus/）：标题页的入口和选择面板；五种玩法各打一局（主角交给机器人），顺便查对战的局没套标题页上选的难度
-		#（所以那一步故意带着 SW_RULESET=extreme）；"重来"刷新一局；要在棋盘上选目标的技能；关卡左上角的"返回"先叫出暂停菜单；
-		# 技能只在游戏里放（菜单开着、光标停在按钮上都不放）
-		for v in versus:对战入口 versus_play:五种对战 restart:对战重来 aim:技能选目标 aim2:钓叟收灯 hud_back:关卡里的返回 skill:技能只在游戏里放; do
-			f="${v%%:*}"; name="${v#*:}"
-			echo "========== ${name} =========="
-			extra=""
-			[ "$f" = versus_play ] && extra="SW_RULESET=extreme"
-			env SW_OPENING=off SW_BOOT_WAIT=2 ${extra:+"$extra"} "$0" "$TAG" drive "tools/playtest/steps_${f}.txt" "$f" || { echo "RESULT 完整回归：没过，停在「${name}」"; exit 1; }
-		done
-	# 换关的过渡：scripts/uis/transitions/ 里有的每一种各量两趟——盖住、掀开的时侯卡没卡、长短对不对（涟漪开合不进随机，文件在，也量）
-		echo "========== 换关的过渡 =========="
-		for f in "$ROOT"/scripts/uis/transitions/transition_*.gd; do
-			[ -e "$f" ] || continue
-			# 只量样式：目录里还有不是样式的文件（墨迹那一层用来排查的节点 transition_ink_layer.gd，继承的是贴图控件），
-			# 当成样式开起来会报类型不对
-			grep -q "^extends TransitionStyle" "$f" || continue
-			name="$(basename "$f" .gd)"; name="${name#transition_}"
-			echo "---------- 过渡 $name ----------"
-			SW_TRANSITION="$name" SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition.txt "trans_$name" || { echo "RESULT 完整回归：没过，停在「换关的过渡 $name」"; exit 1; }
-		done
-		# 上面按文件扫的时候涟漪开合也量过了（它的文件在）；原来的石砖墙没有文件，单独量一遍。两种都不进随机，但还留着、能单独指定
-		echo "---------- 过渡 tiles（原来的，不进随机的）----------"
-		SW_TRANSITION=tiles SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition.txt trans_tiles || { echo "RESULT 完整回归：没过，停在「换关的过渡 tiles」"; exit 1; }
-		echo "---------- 过渡 随机（备选，SW_TRANSITION=random）----------"
-		SW_TRANSITION=random SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_transition_random.txt trans_random || { echo "RESULT 完整回归：没过，停在「换关的过渡 随机」"; exit 1; }
-		# 走不动了：步数用完、刚离开的脆格还在长，要出结算；脆格长回来以后又要能跳（掌机上卡住过）
-		echo "========== 走不动了 =========="
-		"$0" "$TAG" drive tools/playtest/steps_stuck.txt stuck || { echo "RESULT 完整回归：没过，停在「走不动了」"; exit 1; }
-		# 关卡的规矩（更鼓、追影）在游戏里的样子，顺带第四章六张图各载入一遍。规矩、道具、不动脑必输这三步验的是头一套（道具是钥匙）那 16 张：
-		# 六位角色都有自己的关了，叫游戏摆头一套（SW_BASE_CAMPAIGN=1）
-		echo "========== 关卡的规矩 =========="
-		SW_BASE_CAMPAIGN=1 "$0" "$TAG" drive tools/playtest/steps_twists.txt twists || { echo "RESULT 完整回归：没过，停在「关卡的规矩」"; exit 1; }
-		# 谜题关：解得出、钥匙必需、不动脑的过不了、活路宽度
-		echo "========== 谜题把关 =========="
-		"$0" "$TAG" puzzles || { echo "RESULT 完整回归：没过，停在「谜题把关」"; exit 1; }
-		# 谜题关在真游戏里逐件验道具：每一跳跳以前离线先算，落地以后逐格比对（斗笠、食盒、纸伞、断桥、草鞋、水车、铜钱、钓竿、捞网）
-		echo "========== 谜题关的道具（真游戏） =========="
-		SW_BASE_CAMPAIGN=1 "$0" "$TAG" drive tools/playtest/steps_puzzles.txt puzzles || { echo "RESULT 完整回归：没过，停在「谜题关的道具」"; exit 1; }
-		# 谜题关在真游戏里：三台不动脑的机器人逐关都输，照解法走的逐关都过
-		echo "========== 不动脑必输（真游戏） =========="
-		SW_BASE_CAMPAIGN=1 "$0" "$TAG" pbots || { echo "RESULT 完整回归：没过，停在「不动脑必输」"; exit 1; }
-		# 试玩入口：直接从第 13 关打起，不记成绩
-		echo "========== 试玩入口 =========="
-		"$0" "$TAG" practice || { echo "RESULT 完整回归：没过，停在「试玩入口」"; exit 1; }
 		echo "RESULT 完整回归：通过" ;;
+	part)
+		# 整轮回归的一段（head / rules / mid / tail，见上面 reg_* 前面的说明）：四个标签各跑一段、同时开
+		case "${3:-}" in
+			head|rules|mid|tail) "reg_$3" || exit 1 ;;
+			*) echo "用法: agent.sh $TAG part <head|rules|mid|tail>"; exit 1 ;;
+		esac
+		echo "RESULT 这一段（$3）：通过" ;;
 	*) echo "不认识的命令: ${CMD}"; exit 1 ;;
 esac
