@@ -5,6 +5,7 @@
 # 每一步跳以前先按离线的规矩算一遍，落地以后逐格比对（debug_puzzle_check match）：求解器和真游戏用的必须是同一套规矩。
 # 关与关之间让主角照关卡里贴的解法走（debug_twist 4）：解法在真游戏里也走得通才算贴对了。
 #   tools/playtest/agent.sh a7 drive tools/playtest/steps_puzzles.txt puzzles
+# 照解法跳几步以后等够再查：软件渲染（SW_RENDERER=gl）下一跳要 1.6 秒以上，跳 N 步等 N×2.2+4 秒（原先按 1.5 秒一跳算的，在软件渲染下查的时候人还在半路）
 call pad_adapter.gd debug_unlock_all
 click_btn PlayButton
 sleep 5
@@ -21,16 +22,16 @@ call rule_hud.gd debug_state
 snap 01_l3
 # 解法：a、b、c、H、d、f、g(空格)、h、P。走到 H：盾 1。再走三步（d、f 两盏灯、g 空格）：斗笠挡掉空格，连击 3+2、步数不变
 call pad_adapter.gd debug_twist 4 4
-sleep 7
+sleep 13
 call pad_adapter.gd debug_puzzle_state
 call pad_adapter.gd debug_puzzle_mark
 call pad_adapter.gd debug_twist 4 3
-sleep 7
+sleep 11
 call pad_adapter.gd debug_puzzle_check hat
 call pad_adapter.gd debug_puzzle_state
 snap 02_l3_hat
 call pad_adapter.gd debug_twist 4 2
-sleep 7
+sleep 9
 call pad_adapter.gd debug_state
 
 # ---------- 第 4 关 十字河：食盒，照解法走 ----------
@@ -44,7 +45,7 @@ call pad_adapter.gd debug_puzzle_check match
 call pad_adapter.gd debug_puzzle_state
 snap 04_l4_box
 call pad_adapter.gd debug_twist 4 9
-sleep 14
+sleep 24
 call pad_adapter.gd debug_state
 
 # ---------- 第 5 关 断桥：纸伞、断了不长回的桥面 ----------
@@ -53,11 +54,11 @@ call pad_adapter.gd debug_puzzle_check start
 snap 05_l5
 # 解法：a、d、b、c、e、桥、桥、伞、对岸、P。走到伞：连击 7
 call pad_adapter.gd debug_twist 4 8
-sleep 12
+sleep 22
 call pad_adapter.gd debug_puzzle_state
 snap 06_l5_umbrella
 call pad_adapter.gd debug_twist 4 1
-sleep 6
+sleep 7
 call pad_adapter.gd debug_puzzle_check at 11,0
 call pad_adapter.gd debug_puzzle_state
 # 桥面碎了：等 4 秒（平时 2.5 秒就长回来）也不该长回来
@@ -72,7 +73,7 @@ sleep 8
 call pad_adapter.gd debug_puzzle_check start
 snap 08_l6
 call pad_adapter.gd debug_twist 4 6
-sleep 12
+sleep 18
 call pad_adapter.gd debug_state
 
 # ---------- 第 7 关 碑林：草鞋 ----------
@@ -80,18 +81,18 @@ sleep 4
 call pad_adapter.gd debug_puzzle_check start
 # 解法：a、b、E、c、d、e、(7,1)、(7,2)、h、P。穿了草鞋再走五步（c、d、e 三盏灯、两下空格）：连击 2+3，步数少 2
 call pad_adapter.gd debug_twist 4 3
-sleep 7
+sleep 11
 call pad_adapter.gd debug_puzzle_state
 call pad_adapter.gd debug_puzzle_mark
 call pad_adapter.gd debug_twist 4 5
-sleep 9
+sleep 15
 call pad_adapter.gd debug_puzzle_check shoe 2
 call pad_adapter.gd debug_puzzle_state
 snap 09_l7_shoe
 # 进第 8 关以前先把更鼓按停：这一关一载入更鼓就开始走，查「载入完」的那一步才不受加载快慢影响。查完再放开
 call pad_adapter.gd debug_twist 1 1
 call pad_adapter.gd debug_twist 4 2
-sleep 7
+sleep 9
 
 # ---------- 第 8 关 鼓亭：水车在亭子正中，四周是落不了脚的木桩灯；离岸 2 格，连击 5 才跳得进去；更鼓在走 ----------
 sleep 4
@@ -102,7 +103,7 @@ snap 10_l8
 # 解法：四盏灯、岸边下面那盏 (4,4)、岸边 (5,3)（连击 6）、亭子 (5,1)、(5,3)、水车口。走到 (5,3)，再跳进亭子：
 # 跳以前离线先算一遍，落地以后比对（离线和真游戏都该是：亭子四周四盏木桩上的灯全卷走，10 盏全收）
 call pad_adapter.gd debug_twist 4 6
-sleep 9
+sleep 18
 call pad_adapter.gd debug_puzzle_hop 5 1
 sleep 8
 call pad_adapter.gd debug_puzzle_check match
@@ -110,7 +111,7 @@ call pad_adapter.gd debug_puzzle_check wheel 10
 call pad_adapter.gd debug_puzzle_state
 snap 11_l8_wheel
 call pad_adapter.gd debug_twist 4 2
-sleep 8
+sleep 9
 call pad_adapter.gd debug_state
 
 # ---------- 第 9 关 巷陌：钓竿（照解法走到钓竿跟前：食盒、回起点、四盏灯） ----------
@@ -119,7 +120,7 @@ call pad_adapter.gd debug_goto_level 9
 sleep 10
 call pad_adapter.gd debug_puzzle_check start
 call pad_adapter.gd debug_twist 4 5
-sleep 9
+sleep 15
 call pad_adapter.gd debug_puzzle_state
 snap 12_cane_before
 call pad_adapter.gd debug_puzzle_hop 5 3
@@ -134,7 +135,7 @@ call pad_adapter.gd debug_goto_level 10
 sleep 10
 call pad_adapter.gd debug_puzzle_check start
 call pad_adapter.gd debug_twist 4 3
-sleep 6
+sleep 11
 snap 14_coin_before
 call pad_adapter.gd debug_puzzle_hop 2 2
 sleep 4
@@ -164,7 +165,7 @@ call pad_adapter.gd debug_goto_level 11
 sleep 10
 call pad_adapter.gd debug_puzzle_check start
 call pad_adapter.gd debug_twist 4 15
-sleep 20
+sleep 37
 call pad_adapter.gd debug_puzzle_state
 snap 20_net_before
 call pad_adapter.gd debug_puzzle_hop 15 1

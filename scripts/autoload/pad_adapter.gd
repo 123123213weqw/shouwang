@@ -1301,11 +1301,8 @@ func debug_twist(action: int, a = 0.0) -> String:
 			return "OK 影子的时钟拨到第 %.1f 秒" % main.shadow_clock
 		4:
 			# 接着上回往下跳（这一关重新载入才从头：换了关，或者 debug_goto_level 把同一关重来了一遍）：谜题关的解法里有空格、走过的格子，从头跳会踩成一串空格
-			if _hop_serial != main.level_serial:
-				_hop_serial = main.level_serial
-				_route_level = main.current_level_index
-				_hop_route_i = 0
-			_hop_more(main, maxi(int(float(str(a))), 1))
+			_route_sync(main)
+			_hop_start(main, maxi(int(float(str(a))), 1))
 			return "OK 让主角照着路线跳 %d 步（落了地一步步跳，从第 %d 格起）" % [maxi(int(float(str(a))), 1), _hop_route_i]
 	return "不认识的动作 %d" % action
 
@@ -1313,6 +1310,8 @@ func debug_twist(action: int, a = 0.0) -> String:
 ## 遥控那一套不等函数跑完，所以不能在这儿等（await）：每落一回地由主角的 moved 信号接着跳下一步
 var _hop_route_i := 0                 # 跳到路线上第几格了
 var _hop_serial := -1                 # 上回跳的是哪一回载入的关（level_serial）：重新载入就从路线头一格重跳
+var _hop_busy := false                # 这一串还在走（接下来还有回调接着跳）：debug_next_route 这中间只答 busy
+var _hop_chain := 0                   # 起到第几串了：换了关、或者又起了一串，老那一串挂着的回调就不接着跳了
 
 ## 这一关让机器人照着走的格子：生成的关是摆出来的路线（只踩有东西的格子），谜题关是关卡里贴的解法
 ## （LevelResource.solution，一格都不跳过：里面有故意踩的空格、回头的路）
@@ -1326,8 +1325,21 @@ func _follow_line(main: Node) -> Array:
 func _end_aim(main: Node) -> void:
 	if main.aiming != Main.Aim.NONE: main.aim_cancel()
 
-func _hop_more(main: Node, left: int) -> void:
-	if left <= 0 or main.current_deal.is_empty(): return
+## 起一串：照着路线跳 left 下（跳到跳不到为止）。起以前把上一串作废：它落了地不再接着跳。
+## 两串同时走会抢：主角在跳的时侯 move_to 不理，路线数却照加，解法里的一格就这么跳过去了
+## （过关流程在灯楼上丢过最后一回点的那盏灯，14/15 进不了水车）
+func _hop_start(main: Node, left: int) -> void:
+	_hop_chain += 1
+	_hop_more(main, left, _hop_chain)
+
+## 这一串的一步。chain 是第几串：已经不是当前这一串（换了关、又起了一串），挂着的回调到这儿就停
+func _hop_more(main: Node, left: int, chain: int) -> void:
+	if chain != _hop_chain: return
+	_hop_busy = _hop_step(main, left, chain)
+
+## 跳一步（或者放一下技能）。返回这一串是不是还在走（接下来还有回调接着跳）
+func _hop_step(main: Node, left: int, chain: int) -> bool:
+	if left <= 0 or main.current_deal.is_empty(): return false
 	var route: Array = _follow_line(main)
 	var authored: bool = main.current_deal.has("authored")
 	var t: Tile = null
@@ -1341,41 +1353,54 @@ func _hop_more(main: Node, left: int) -> void:
 			var why := _use_skill_at(main, c)
 			if why != "":
 				print("ROUTE_STOP 照解法走到第 %d 项放技能没放成：%s" % [_hop_route_i - 1, why])
-				return
+				return false
 			var next := func() -> void:
-				_hop_more(main, left - 1)
+				_hop_more(main, left - 1, chain)
 			if main.character.target_tile != from:        # 一篙到底那种人跟着飞的：等落了地再走（起跳后第一帧 is_jumping 还是假的，看落点变没变）
 				main.character.moved.connect(func() -> void:
 					main.get_tree().process_frame.connect(next, CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
 			else:
 				main.get_tree().process_frame.connect(next, CONNECT_ONE_SHOT)
-			return
+			return true
 		_hop_route_i += 1
 		if c == null: continue
 		if not authored and c.object == null: continue       # 生成的关：上面东西已经被收走的格子跳过去不踩
 		t = c
 		break
-	if t == null: return                                    # 路线上剩下的格子都没东西了
+	if t == null: return false                               # 路线上剩下的格子都没东西了
 	main.character.move_to(t)
 	# 起跳后的第一帧主角的 is_jumping 还是假的（它要到下一帧才更新），所以看它是不是把这一格当成了落点
-	if main.character.target_tile != t: return               # 没起跳（跳不到）：到此为止
+	if main.character.target_tile != t: return false         # 没起跳（跳不到）：到此为止
 	if left > 1:
 		# 等这一跳落了地（moved 信号）再跳下一步；落地那一帧主角还算"在跳"（is_jumping 要等这一帧过完才变假），所以再等一帧
 		main.character.moved.connect(func() -> void:
-			main.get_tree().process_frame.connect(func() -> void: _hop_more(main, left - 1), CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
+			main.get_tree().process_frame.connect(func() -> void: _hop_more(main, left - 1, chain), CONNECT_ONE_SHOT), CONNECT_ONE_SHOT)
+		return true
+	return false                                             # 这是最后一下：人还在跳，跳完了这一串也就完了
 
 var _route_level := -1                  # _hop_route_i 是哪一关的路线数到第几格了（换了关从头数）
 
+## 照着路线走以前先过这一道：换了关、或者这一关重新载入了（level_serial 加了一），路线就从头一格数起。
+## 接着往下跳的（debug_twist 4、debug_next_route）和把路线数往前推的（debug_puzzle_hop、debug_skill 放的正好是解法里那一项）
+## 都得走它：原先只有 debug_twist 4 认 level_serial，单步跳走过的格子它不认，接着往下跳又从头把那一格踩一遍
+## （道具关的脚本：单步跳到第 4 关的食盒上，接着往下跳又从头踩一遍，步数白花，路线终点落在最后一盏灯上，进不了水车）
+func _route_sync(main: Node) -> void:
+	if _route_level == main.current_level_index and _hop_serial == main.level_serial: return
+	_route_level = main.current_level_index
+	_hop_serial = main.level_serial
+	_hop_route_i = 0
+	_hop_chain += 1                     # 上一回载入的那一串要是还挂着回调，不接着跳了
+	_hop_busy = false
+
 ## 让主角照着这一关摆好的路线把剩下的路一口气跳完（落了地就跳下一步，跳到跳不到为止），返回的时侯还在跳；
-## 隔几秒再调一次：还在跳就答 busy，跳完了就交给 debug_next_fish（收完了跳进水车）。
+## 隔几秒再调一次：这一串还在走就答 busy（人落在两跳之间那一两帧也算），跳完了就交给 debug_next_fish（收完了跳进水车）。
 ## 带着更鼓、追影的关要这么走：遥控一步一等太慢，"哪条鱼近跳哪条"又会绕远，真人这么走本来也该输
 func debug_next_route() -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null: return "not in game"
 	if main.character.is_jumping: return "busy: still jumping"
-	if _route_level != main.current_level_index:
-		_route_level = main.current_level_index
-		_hop_route_i = 0
+	_route_sync(main)
+	if _hop_busy: return "busy: still hopping the route"
 	var route: Array = _follow_line(main)
 	var left := 0
 	if main.current_deal.has("authored"):
@@ -1385,7 +1410,7 @@ func debug_next_route() -> String:
 			var t: Tile = main.tile_at_cell(route[i])
 			if t != null and t.object != null: left += 1
 	if left <= 0: return debug_next_fish()
-	_hop_more(main, left)
+	_hop_start(main, left)
 	return "hopping the remaining %d steps of the route" % left
 
 ## 这一位角色、这一档、这个模式的成绩表上记着打到第几关（没记过是 0）
@@ -2407,9 +2432,7 @@ func debug_skill(x, y) -> String:
 		return "RESULT 技能：真游戏里没放成：%s" % why
 	# 解法里下一条就是这一格上的放技能：接着照解法走要从它后面一项起（跳到这一格上那一项还在后头）
 	var line: Array = _follow_line(main)
-	if _route_level != main.current_level_index:
-		_route_level = main.current_level_index
-		_hop_route_i = 0
+	_route_sync(main)
 	for i in range(_hop_route_i, line.size()):
 		if _is_skill_step(main, i) and main.tile_at_cell(line[i]) == t:
 			_hop_route_i = i + 1
@@ -2637,9 +2660,7 @@ func debug_puzzle_hop(x: int, y: int) -> String:
 	_pz_predict.drum = 0.0
 	_pz_predict.land(cell)
 	var line: Array = _follow_line(main)
-	if _route_level != main.current_level_index:
-		_route_level = main.current_level_index
-		_hop_route_i = 0
+	_route_sync(main)
 	for i in range(_hop_route_i, line.size()):
 		if _is_skill_step(main, i): continue                 # 放技能那一项记的也是这一格，可它不是"跳过去"（debug_skill 已经用掉它了）
 		if main.tile_at_cell(line[i]) == t:
