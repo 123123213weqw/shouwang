@@ -22,7 +22,8 @@ class_name Hud extends Control
 @onready var final_score_control: FinalScoreControl = $Overlays/FinalScoreControl
 @onready var pause_menu: SettingsMenu = $Overlays/Menu
 @onready var unlock_control_container: UnlockControlContainer = $Overlays/UnlockControlContainer
-@onready var leader_board_container_control: LeaderBoardContainerControl = $Overlays/FinalScoreControl/LeaderBoardContainerControl
+## 结算面板右栏的成绩列表。不按路径取：它开场就被挪进结算卡片里的容器了（final_score_control.gd 的 _build_card）
+@onready var leader_board_container_control: LeaderBoardContainerControl = final_score_control.leader_board
 
 ## 关卡里那行规矩（更鼓、旗子、蜡烛）。main.gd 一直用 rule_hud 这个名字，留着它，省得几十处调用都改
 var rule_hud: RuleHud:
@@ -31,6 +32,13 @@ var rule_hud: RuleHud:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE     # 这一层自己不挡棋盘：各容器各自设了 mouse_filter = 2（忽略）
+	# 结算面板是一张居中的卡片：它出来的时侯把顶栏、连击区、技能槽收起来——四角再露着分数、步数、技能槽就显得乱。
+	# 面板收回去的时侯都放回来（平时这三条自己是不藏的）
+	final_score_control.visibility_changed.connect(_on_settle_visibility)
+
+func _on_settle_visibility() -> void:
+	for bars in [top_bar, $LeftColumn, $BottomBar]:
+		bars.visible = not final_score_control.visible
 
 ## 把一个控件盖在整个画面上（铺满）。给它一个名字，方便按名字找到。放进 Overlays，排在最后（画在最上面）
 func add_overlay(node: Control, node_name: String = "") -> Control:

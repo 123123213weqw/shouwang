@@ -388,7 +388,7 @@
 
 - **标题页**：「难度 · 中等」按钮，点开是选择页，每一档多了什么规矩都写在上面。
 - **玩到一半**：暂停菜单（Esc）第二行「难度 ‹ 中等 ›」，点一下箭头换一档。这一关马上按新难度从头来，前面几关的进度不丢。
-- **没过的时侯**：结算面板上有一行「‹ 困难 ›」。点 ‹ 调低一档，马上重来这一关；点 › 调高一档。
+- **没过的时侯**：结算面板是一张居中的卡片（同标题页「难度」「对战」那两张的样式），标题底下有一行「难度 ‹ 困难 ›」。点 ‹ 调低一档，马上重来这一关；点 › 调高一档。
 
 半路调过难度的那一局，成绩记在用过的最低一档名下。
 
@@ -887,16 +887,18 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | | 触屏 | 键盘鼠标 | 手柄 |
 |---|---|---|---|
 | 翻页 | 左右滑动（卷首底下是手指甩一下的示范） | 鼠标按住拖动、轻甩；滚轮、← → 也行（示范是鼠标图标） | LB、RB 或十字键左右，一下一段（示范是 RB 键一亮一暗） |
-| 指到一项上 | 手指停上去 | 鼠标停上去。不动鼠标也行：↑ ↓ 一项一项挪，← → 翻页以后朱笔先圈在头一项上 | 左摇杆挪光标（摇杆不拿来滚卷轴，不然指不准） |
+| 指到一项上 | 手指停上去 | 鼠标停上去。不动鼠标也行：↑ ↓ 一项一项挪，← → 翻页以后朱笔先圈在头一项上 | 左摇杆挪光标（摇杆不拿来滚卷轴，不然指不准）。光标自己也会落：肩键翻到去处那一段，落在「巡夜」上；盖完章卷轴滚到同伴，落在头一位结识的同伴上 |
 | 盖章 | 点一下 | 点一下；键盘是回车 | A |
 
 原来那个标题页（标志底下一列按钮）换下来了：那列按钮不再露出来，标志留着当卷首的题字、跟着卷走；「设置」「纪录」「选同伴」「对战」还是原来那几页。开机第一幕、从游戏里回到标题页都是长卷。开场动画照旧播：它把标志从暗里亮出来，收尾把菜单淡入，长卷其余的内容跟着那一次淡入一起出来（`UiLabBase.showing`，借的是原来那列按钮的透明度）。
 
 这张长卷原来是三版试验稿里的一版，另外两版留着没删、平时不露面：一 · 提灯（`lab_lantern.gd`，光是光标：字要照着才看得见，按住蓄火，光圈换页），三 · 跳格子（`lab_hops.gd`，菜单就是棋盘：主角跳过去选，连击的梯子当落地声，跺一脚确认）。要比着看：环境变量 `SW_UI_LAB=1`（或 `3`）起来就打开那一版，左上角有「一 · 二 · 三 · 原版」那几个字，F6 轮着换；调试遥控 `call autoload/ui_lab.gd debug_open 0` 是把长卷摘下来、看原来那个标题页。
 
+虚拟光标自己落下去是 2026-12-03 加的：它平时停在原地，翻到去处那一段正好在画面正中——那是「长夜」；滚到同伴那一段，正中落在两位同伴之间的空当里（每位同伴的感应范围 122 像素宽，中间隔 13 像素），不挪摇杆直接按 A 没有反应。12 月 2 日掌机上那次「进不了游戏」，从存档上看就停在长卷上（之后 55 分钟没再写过存档，长卷的「会了」一条没记下）。
+
 三版共用的底是 `scripts/uis/lab/lab_base.gd`：怎么挂到标题页上、收指针、换页的遮罩（`shaders/ui_lab/lab_cover.gdshader`：光圈、卷帘、墨点）、认设备、演示的时间表。开关是 `scripts/autoload/ui_lab.gd`（`project.godot` 里自动加载的 `UiLab`）：标题页一出来就把它挂上。字和线条单独画在最底下的那一层上——带着抖动材质的这一层要是直接画，会画在它底下摆的东西后面（灯被字盖住，服务器上试出来的）。水面是 `shaders/ui_lab/lab_water.gdshader`（大厅那条河的着色器加上月相、卷轴位移、提灯的光；标题页在的时侯换上，摘下来换回去）。长卷用了四个小声音（纸声、朱笔、印章、展卷），`tools/audio/ui_lab_sfx.py` 生成。
 
-在服务器上：`SW_OPENING=A tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt <前缀>` 带着开场动画起来，看开机落下来是不是长卷（A 换成 B、D 各试一遍）；`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab_teach.txt` 查"教一次"（会了就收、换了设备再教），`steps_lab_enter.txt` 按掌机上的路子（肩键翻页、A 键）从长卷真正进游戏：巡夜开出来是巡夜、长夜是长夜、玩过一局对战以后再挑巡夜不是对战，顺带查"认设备"，`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto|keep`（提示硬按哪一种设备显示；keep 是放开、跟着输入认，但先留着现在认的这一个）。
+在服务器上：`SW_OPENING=A tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt <前缀>` 带着开场动画起来，看开机落下来是不是长卷（A 换成 B、D 各试一遍）；`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab_teach.txt` 查"教一次"（会了就收、换了设备再教），`steps_lab_enter.txt` 按掌机上的路子（RB、A、A，光标不挪）从长卷真正进游戏——服务器上没有手柄，`debug_pad_cursor 1` 让它按接着手柄来、`debug_pad_a` 算按了一下 A：巡夜开出来是巡夜、长夜是长夜、玩过一局对战以后再挑巡夜不是对战，顺带查"认设备"，`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto|keep`（提示硬按哪一种设备显示；keep 是放开、跟着输入认，但先留着现在认的这一个）。
 
 老的这一批测试（各份步骤、量棋盘、过关流程、录像）都是从原来那一列按钮进的，标题页换成长卷以后有一阵子全卡在第一步（2026-12-02 发现）；现在测试启动默认看原来那个标题页（`tools/playtest/launch_v100.sh` 自带 `SW_UI_LAB=0`），文件名是 `steps_lab_*.txt` 的步骤 `agent.sh drive` / `smoke` 认得，自动改看长卷。`agent.sh <标签> all` 里也跑 `steps_lab_enter`、`steps_lab_teach`、`steps_lab_hints`。掌机上的 `tools/playtest/verify_handheld.sh` 也改成从长卷进（翻到去处、点巡夜、点守夜人）：换包以后在真机上验的就是这条路。
 
@@ -933,6 +935,7 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | `scenes/hud.tscn`、`scripts/uis/hud.gd` | 关卡里那一层界面：顶栏（弯箭头、关卡名、分数、规矩那一行）、连击区、技能槽，和盖在上面的结算、暂停菜单、解锁卡片。**界面怎么摆只在这个场景里**（容器 + 边距），代码里没有画面坐标；`main.gd` 只跟 `hud` 这一个对象打交道 |
 | `scripts/uis/rule_hud.gd`、`assets/sprites/ui/rules/` | 右上角那一行规矩：更鼓、旗子（风向）、蜡烛（夜巡）；加减器的箭头。它是个 `HBoxContainer`，三块各自定多大，排在哪儿由 `hud.tscn` 定 |
 | `scripts/uis/difficulty_stepper.gd` | 难度加减器「难度 ‹ 中等 ›」：暂停菜单里一行、没过的结算面板上一行 |
+| `scripts/final_score_control.gd` | 一局打完的结算面板：没过、守到天明、对战的输赢，都在一张居中的卡片上（标题 / 难度加减器和小字 / 头像、分数和纪录 / 底栏一排按钮）。卡片在代码里搭，`hud.tscn` 里存的是字、头像、按钮这些零件 |
 | `scripts/uis/opening.gd`、`shaders/opening_*.gdshader` | 开场动画 |
 | `scripts/uis/lobby_river.gd`、`river_lamps.gd`、`shaders/lobby_*.gdshader` | 标题页的背景：那条河和河上的灯 |
 | `scripts/uis/lab/`、`scripts/autoload/ui_lab.gd`、`shaders/ui_lab/` | 标题页（一张长卷）和另外两版没采用的试验稿（提灯、跳格子），开关、认设备、换页的遮罩 |
@@ -1062,7 +1065,7 @@ SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all                 # 以后和�
 | `a7 stage <1\|2\|3> [秒数] [每秒几张]` | 录一段游戏里的背景：进游戏、在棋盘上跳几下，帧取回到 `builds/stage/<布局>/` |
 | `a7 versus <1..5> [秒数] [每秒几张]` | 录一局对战（1 抢灯、2 追影、3 夺岸、4 轮战、5 对弈），主角交给机器人打，帧取回到 `builds/versus/<编号>/` |
 | `a7 puzzles`、`a7 pbots`、`a7 recordpuzzle` | 谜题关的三道检查和录像，见上面「谜题关」 |
-| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
+| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 标题页（长卷） → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 结算面板（掌机的比例、16:9 各一遍） → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
 | `a7 export`、`a7 fetch` | 导出 Linux 可执行文件（日志里有报错就不出包）；取回到 `builds/linux/shouwang.x86_64` |
 | `a7 smoke <步骤文件>` | 试跑导出来的可执行文件。`steps_export.txt` 是导出包自检：四档难度、道具、旗子和蜡烛这些按路径读的资源在包里都读得到 |
 | `a7 clean` | 删掉服务器上这个标签的目录 |
@@ -1096,6 +1099,8 @@ Hud（铺满，scenes/hud.tscn）
 ├── BottomBar  MarginContainer → Center：ActiveControl（技能槽）
 └── Overlays   铺满：FinalScoreControl（结算）、Menu（暂停菜单）、UnlockControlContainer（解锁卡片）
 ```
+
+结算面板是例外，它不在 `hud.tscn` 里摆：开场时 `final_score_control.gd` 把场景里的字、头像、按钮挪进一张卡片的容器里（卡片在代码里搭，同 `versus_picker.gd`）。面板出来的时侯上面三条整条收起来。
 
 往这一层临时加东西用 `hud.add_overlay(控件)`（放进 Overlays，盖在棋盘上面）；对战的战况那一行用 `hud.show_status_line(字号, 颜色)`，它已经在连击区右边。
 
@@ -1160,6 +1165,30 @@ tools/playtest/agent.sh a7 practice            # 等于 SW_START_LEVEL=13 tools/
 ```bash
 tools/playtest/agent.sh a7 drive tools/playtest/steps_difficulty.txt diff
 SW_RES=1280x720 tools/playtest/agent.sh a7 drive tools/playtest/steps_difficulty.txt diff_1280
+```
+
+一局打完的结算面板（`scripts/final_score_control.gd`）是一张居中的卡片，和标题页「难度」「对战」那两张同一个搭法，从上到下四条：
+
+```
+                     灯火暗了                标题。守到天明的时侯字的两边各一颗星
+   难度 ‹ 中等 ›      再守这一关还剩 2 次      小字条：加减器，旁边一句小字（长夜是"守到了第 6 更"，对战是输赢后面那句"3 比 1"）
+ ┌────────────────┬────────────────────────┐
+ │     [头像]      │ 纪录                    │
+ │      分数       │ 巡夜 · 简单   第 30 关  5200 │   正文：左栏头像和这一局的分数，一道竖线，右栏本机最好的成绩
+ │      3529      │ …                      │
+ └────────────────┴────────────────────────┘
+   再守这一关     重来      角色      主菜单      底栏
+```
+
+- 对战的局不记成绩，没有右栏：头像和分数在整张卡片上居中。面板出来的时侯顶栏、连击区、技能槽整条收起来（`hud.gd`），四角不再露着分数、技能槽。
+- 两行的标题（对战每种玩法的说法、长夜的「守到了第 N 更」）拆开放：第一行是标题，第二行到小字条上。以前两行都是 64 号字，「同时亮着 7 盏灯，占了七成」这一行比卡片还宽。
+- 右栏的纪录最多四条，先列这一局所在的模式、分数高的在前，这一局自己的那一条一定在；刚打的这一条染成烛火的颜色。标题页「纪录」页还是全列、32 号字、带名次，那边的刚打的这一条照旧轮着变色闪。
+- 通关以后的「守到天明」没有「再守这一关」（以前这个按钮在这一屏上没收起来）。
+
+几种样子各拍一张、量一遍版面（`final_score_control.gd debug_layout`：都在卡片里、不互相压），再对一遍该有的东西（`debug_settle_check`）。样子是 `debug_settle` 摆出来的，不用真打到那一步；16:9 带上 `SW_RES=1280x720`：
+
+```bash
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_over_panel.txt over
 ```
 
 标题页那条河上的灯要画在界面底下。河灯为了分远近各自带着 `z_index`，而 `z_index` 是整个画面层里一起排的，所以整条河在 `lobby_river.gd` 里压到了界面下面；否则灯会漂到难度页、设置页的上头，把字盖住。下面这条在河上凑满 14 盏灯的时候开着难度页、设置页各量一遍（每盏灯的 `z_index` 都比界面的小）：

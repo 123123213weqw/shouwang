@@ -17,17 +17,23 @@ call autoload/ui_lab.gd call_lab debug_device keep
 call autoload/ui_lab.gd call_lab debug_device_check
 call autoload/ui_lab.gd call_lab debug_device pad
 call autoload/ui_lab.gd debug_state
-# 头一回：RB 翻到去处 → A 盖在巡夜上
+# 头一回，按掌机上真按的次序：RB 翻到去处 → A → A。
+# 虚拟光标自己落到该落的那一项上：翻到去处，落在"巡夜"上；盖完章卷轴滚到同伴，落在头一位结识的同伴上。
+# 以前它停在原地（画面正中）：去处那一段正中是"长夜"，同伴那一段正中是两位同伴之间的空当，不挪摇杆直接按 A 没反应。
+# 服务器上没有手柄：debug_pad_cursor 1 让它按接着手柄来（虚拟光标露面、每帧推它的位置），debug_pad_a 算按了一下 A
+call autoload/pad_adapter.gd debug_pad_cursor 1
 call autoload/ui_lab.gd call_lab debug_step 1
 sleep 1.5
-click 324 338
+call autoload/ui_lab.gd call_lab debug_focus campaign
+call pad_adapter.gd debug_pad_a
 sleep 2.2
 call autoload/ui_lab.gd debug_state
+call autoload/ui_lab.gd call_lab debug_focus char:0
 call pad_adapter.gd debug_tutorial_seen
 snap first_friends
-# A 盖在守夜人上 → 进游戏（第一局开头弹"玩法"卡片）。卡片弹出来的时侯幕布得已经收起（GitHub 上的 #12：以前棋盘没摆好
+# 再按一下 A（光标在守夜人上）→ 进游戏（第一局开头弹"玩法"卡片）。卡片弹出来的时侯幕布得已经收起（GitHub 上的 #12：以前棋盘没摆好
 # SceneManager 就抢着掀幕，卡片在掀到一半时弹出来，墨幕冻在半路）；卡片开着的时候整局是暂停的，所以还要看一眼不暂停时幕布收没收
-click 239 338
+call autoload/pad_adapter.gd debug_pad_a
 sleep 7
 scene
 call pad_adapter.gd debug_run_check campaign

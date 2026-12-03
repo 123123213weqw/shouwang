@@ -43,9 +43,9 @@
 #   clean                   停掉并删掉 V100 上这个标签的目录（做完以后一定要执行，base 不用删）
 #   all                     一轮完整回归：import → boards → flow campaign → flow endless → aspect → mechanics → auto campaign 1 →
 #                             标题页（长卷：真正进游戏、认设备、存档读不出来、教一次、提示） → 四档的规矩自检 →
-#                             四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 →
-#                             关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 →
-#                             谜题关的道具（真游戏）→ 不动脑必输（真游戏） → 试玩入口，
+#                             四档的右上角那一行 → 换难度 → 结算面板（两种画面比例） → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 →
+#                             技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 →
+#                             谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏） → 试玩入口，
 #                             哪一步没过就停在那一步
 #   part <head|rules|mid|tail> 整轮回归的一段（all 就是这四段按顺序跑）。四个标签各跑一段、同时开，25 分钟左右就跑完：
 #                             SW_OWN_SAVE=1 tools/playtest/agent.sh a1 part head（别的标签跑 rules、mid、tail，见 reg_head 前面的说明）
@@ -169,6 +169,12 @@ reg_rules() {
 	# 玩到一半换难度：暂停菜单里的加减器、结算面板上的加减器
 	echo "========== 换难度 =========="
 	"$0" "$TAG" drive tools/playtest/steps_difficulty.txt difficulty || { echo "RESULT 完整回归：没过，停在「换难度」"; return 1; }
+	# 没过的结算面板是一张卡片：巡夜（能重来、不能重来、一条成绩都没有）、长夜、守到天明、对战的三种说法，各量一遍版面；
+	# 掌机的比例和 16:9 各跑一遍（卡片一样大，16:9 的画面上下只各剩三十来像素）
+	for r in 1152x720 1280x720; do
+	echo "========== 结算面板 $r =========="
+	env SW_OPENING=off SW_BOOT_WAIT=2 SW_RES=$r "$0" "$TAG" drive tools/playtest/steps_over_panel.txt "over_$r" || { echo "RESULT 完整回归：没过，停在「结算面板 $r」"; return 1; }
+	done
 	# 临时指定的难度、开场不写进共用的测试存档
 	echo "========== 存档隔离 =========="
 	SW_RULESET=hard SW_OPENING=off "$0" "$TAG" drive tools/playtest/steps_save.txt save_isolation || { echo "RESULT 完整回归：没过，停在「存档隔离」"; return 1; }
