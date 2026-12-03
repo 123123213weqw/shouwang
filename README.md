@@ -662,16 +662,18 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | | 触屏 | 键盘鼠标 | 手柄 |
 |---|---|---|---|
 | 翻页 | 左右滑动（卷首底下是手指甩一下的示范） | 鼠标按住拖动、轻甩；滚轮、← → 也行（示范是鼠标图标） | LB、RB 或十字键左右，一下一段（示范是 RB 键一亮一暗） |
-| 指到一项上 | 手指停上去 | 鼠标停上去。不动鼠标也行：↑ ↓ 一项一项挪，← → 翻页以后朱笔先圈在头一项上 | 左摇杆挪光标（摇杆不拿来滚卷轴，不然指不准） |
+| 指到一项上 | 手指停上去 | 鼠标停上去。不动鼠标也行：↑ ↓ 一项一项挪，← → 翻页以后朱笔先圈在头一项上 | 左摇杆挪光标（摇杆不拿来滚卷轴，不然指不准）。光标自己也会落：肩键翻到去处那一段，落在「巡夜」上；盖完章卷轴滚到同伴，落在头一位结识的同伴上 |
 | 盖章 | 点一下 | 点一下；键盘是回车 | A |
 
 原来那个标题页（标志底下一列按钮）换下来了：那列按钮不再露出来，标志留着当卷首的题字、跟着卷走；「设置」「纪录」「选同伴」「对战」还是原来那几页。开机第一幕、从游戏里回到标题页都是长卷。开场动画照旧播：它把标志从暗里亮出来，收尾把菜单淡入，长卷其余的内容跟着那一次淡入一起出来（`UiLabBase.showing`，借的是原来那列按钮的透明度）。
 
 这张长卷原来是三版试验稿里的一版，另外两版留着没删、平时不露面：一 · 提灯（`lab_lantern.gd`，光是光标：字要照着才看得见，按住蓄火，光圈换页），三 · 跳格子（`lab_hops.gd`，菜单就是棋盘：主角跳过去选，连击的梯子当落地声，跺一脚确认）。要比着看：环境变量 `SW_UI_LAB=1`（或 `3`）起来就打开那一版，左上角有「一 · 二 · 三 · 原版」那几个字，F6 轮着换；调试遥控 `call autoload/ui_lab.gd debug_open 0` 是把长卷摘下来、看原来那个标题页。
 
+虚拟光标自己落下去是 2026-12-03 加的：它平时停在原地，翻到去处那一段正好在画面正中——那是「长夜」；滚到同伴那一段，正中落在两位同伴之间的空当里（每位同伴的感应范围 122 像素宽，中间隔 13 像素），不挪摇杆直接按 A 没有反应。12 月 2 日掌机上那次「进不了游戏」，从存档上看就停在长卷上（之后 55 分钟没再写过存档，长卷的「会了」一条没记下）。
+
 三版共用的底是 `scripts/uis/lab/lab_base.gd`：怎么挂到标题页上、收指针、换页的遮罩（`shaders/ui_lab/lab_cover.gdshader`：光圈、卷帘、墨点）、认设备、演示的时间表。开关是 `scripts/autoload/ui_lab.gd`（`project.godot` 里自动加载的 `UiLab`）：标题页一出来就把它挂上。字和线条单独画在最底下的那一层上——带着抖动材质的这一层要是直接画，会画在它底下摆的东西后面（灯被字盖住，服务器上试出来的）。水面是 `shaders/ui_lab/lab_water.gdshader`（大厅那条河的着色器加上月相、卷轴位移、提灯的光；标题页在的时侯换上，摘下来换回去）。长卷用了四个小声音（纸声、朱笔、印章、展卷），`tools/audio/ui_lab_sfx.py` 生成。
 
-在服务器上：`SW_OPENING=A tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt <前缀>` 带着开场动画起来，看开机落下来是不是长卷（A 换成 B、D 各试一遍）；`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab_teach.txt` 查"教一次"（会了就收、换了设备再教），`steps_lab_enter.txt` 按掌机上的路子（肩键翻页、A 键）从长卷真正进游戏：巡夜开出来是巡夜、长夜是长夜、玩过一局对战以后再挑巡夜不是对战，顺带查"认设备"，`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto|keep`（提示硬按哪一种设备显示；keep 是放开、跟着输入认，但先留着现在认的这一个）。
+在服务器上：`SW_OPENING=A tools/playtest/agent.sh <标签> drive tools/playtest/steps_lab_opening.txt <前缀>` 带着开场动画起来，看开机落下来是不是长卷（A 换成 B、D 各试一遍）；`tools/playtest/steps_lab_hints.txt` 逐步查提示和键盘那一路，`steps_lab_teach.txt` 查"教一次"（会了就收、换了设备再教），`steps_lab_enter.txt` 按掌机上的路子（RB、A、A，光标不挪）从长卷真正进游戏——服务器上没有手柄，`debug_pad_cursor 1` 让它按接着手柄来、`debug_pad_a` 算按了一下 A：巡夜开出来是巡夜、长夜是长夜、玩过一局对战以后再挑巡夜不是对战，顺带查"认设备"，`steps_lab1/2/3.txt` 三版各演一遍；`tools/playtest/agent.sh <标签> lab 2 [秒数] [每秒几张] [touch|desktop|pad]` 录一段（画面和声音在同一帧开始录，存 JPG：存 PNG 慢到把游戏拖成慢动作，声音就对不上了）；`tools/playtest/assemble_lab.sh 2 [每秒几张] [后缀]` 拼视频、叠字幕，`assemble_lab_hints.sh` 把三样设备的三段接成一条。调试遥控：`call autoload/ui_lab.gd debug_open 2`（0 是关掉）、`debug_demo`、`debug_state`，`call_lab debug_device touch|desktop|pad|auto|keep`（提示硬按哪一种设备显示；keep 是放开、跟着输入认，但先留着现在认的这一个）。
 
 老的这一批测试（各份步骤、量棋盘、过关流程、录像）都是从原来那一列按钮进的，标题页换成长卷以后有一阵子全卡在第一步（2026-12-02 发现）；现在测试启动默认看原来那个标题页（`tools/playtest/launch_v100.sh` 自带 `SW_UI_LAB=0`），文件名是 `steps_lab_*.txt` 的步骤 `agent.sh drive` / `smoke` 认得，自动改看长卷。`agent.sh <标签> all` 里也跑 `steps_lab_enter`、`steps_lab_teach`、`steps_lab_hints`。掌机上的 `tools/playtest/verify_handheld.sh` 也改成从长卷进（翻到去处、点巡夜、点守夜人）：换包以后在真机上验的就是这条路。
 

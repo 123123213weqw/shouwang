@@ -692,6 +692,9 @@ func _step(d: int, by_keys := false) -> void:
 	_target = clampf(from + float(d), 0.0, float(N - 1))
 	vel = 0.0
 	_hint = maxf(_hint - 0.5, 0.0)
+	# 肩键、十字键、滚轮翻到去处那一段：接着手柄的时侯虚拟光标落到"巡夜"上（见 _pad_cursor_to）
+	if not by_keys and int(roundf(_target)) == SEC_WAYS:
+		_pad_cursor_to(SEC_WAYS, "campaign")
 	if not _demo_on and int(roundf(_target)) != _section():
 		_turned = true                                  # 键盘、滚轮、手柄的按键翻过去一段：翻过页了
 	if by_keys:
@@ -700,6 +703,14 @@ func _step(d: int, by_keys := false) -> void:
 		_kfocus = (0 if d > 0 else list.size() - 1) if not list.is_empty() else -1
 		_kfocus_sec = to
 
+
+
+## 排查用：朱笔圈是不是圈在 want 这一项上——接着手柄翻页、盖章以后，虚拟光标落没落到它身上
+##   call autoload/ui_lab.gd call_lab debug_focus campaign
+func debug_focus(want: String) -> String:
+	if _focus == want:
+		return "RESULT 长卷的光标：通过（停在 %s 上）" % want
+	return "RESULT 长卷的光标：没过，停在「%s」上，该是「%s」" % [_focus, want]
 
 
 ## 给调试遥控用：call autoload/ui_lab.gd call_lab debug_step 1
@@ -742,6 +753,21 @@ func _pick_way(mode: int) -> void:
 	_target = float(SEC_FRIENDS)
 	_hint = 0.0
 	_sfx(S_UNROLL, -3.0)
+	# 卷轴滚到"同伴"：接着手柄的时侯虚拟光标落到头一位结识的同伴上
+	for i in Game.characters.size():
+		if Game.unlocked_characters.has(Game.characters[i]):
+			_pad_cursor_to(SEC_FRIENDS, "char:%d" % i)
+			break
+
+## 接着手柄：把虚拟光标挪到第 sec 段停在正中时 id 这一项所在的地方。
+## 虚拟光标平时停在原地，不动摇杆它就不动：翻到去处那一段，它在画面正中——那是"长夜"；盖完章卷轴滚到同伴那一段，
+## 正中正好落在两位同伴中间的空当里（每位同伴的感应范围是 122 像素宽，中间隔 13 像素），直接按 A 没有反应。
+## 掌机上按 RB、A、A 该能一路进游戏：巡夜、头一位结识的同伴（2026-12-03）。鼠标、触屏各点各的，不受影响
+func _pad_cursor_to(sec: int, id: String) -> void:
+	var pad := get_node_or_null("/root/PadAdapter")
+	if pad == null or not pad.has_pad():
+		return
+	pad.place_cursor(_when(sec, id))
 
 
 func _pick_friend(i: int) -> void:
