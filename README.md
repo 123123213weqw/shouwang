@@ -839,7 +839,7 @@ SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all                 # 以后和�
 | `a7 stage <1\|2\|3> [秒数] [每秒几张]` | 录一段游戏里的背景：进游戏、在棋盘上跳几下，帧取回到 `builds/stage/<布局>/` |
 | `a7 versus <1..5> [秒数] [每秒几张]` | 录一局对战（1 抢灯、2 追影、3 夺岸、4 轮战、5 对弈），主角交给机器人打，帧取回到 `builds/versus/<编号>/` |
 | `a7 puzzles`、`a7 pbots`、`a7 recordpuzzle` | 谜题关的三道检查和录像，见上面「谜题关」 |
-| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 标题页（长卷） → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 结算面板（掌机的比例、16:9 各一遍） → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
+| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 标题页（长卷） → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 结算面板（掌机的比例、16:9 各一遍） → 调试口 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
 | `a7 export`、`a7 fetch` | 导出 Linux 可执行文件（日志里有报错就不出包）；取回到 `builds/linux/shouwang.x86_64` |
 | `a7 smoke <步骤文件>` | 试跑导出来的可执行文件。`steps_export.txt` 是导出包自检：四档难度、道具、旗子和蜡烛这些按路径读的资源在包里都读得到 |
 | `a7 clean` | 删掉服务器上这个标签的目录 |
@@ -944,6 +944,14 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
 ```bash
 SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_river_layers.txt riverlayers
 ```
+
+调试遥控那个口（`pad_adapter.gd` 的 `_pump_remote`，一条命令一个连接）以前只管发来命令的连接：连上却一个字不发的会一直留在表里，每一帧挨个问一遍。2026-12-03 掌机上有个观察脚本把命令写进了没人读的管道，就是这样连一回留一个，攒了 73 个。现在连上以后过了 `CLIENT_PATIENCE_MS`（两秒）还没发来命令的就被请走；只发来一个回车的答一声「ERR 没有命令」就挂断。下面这条开五个不开口的连接，查它们半秒后都还在、过了两秒都被请走（对头那边的连接跟着断），再查只发回车的那一个：
+
+```bash
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_port.txt port
+```
+
+连这个口的时候命令要写进游戏读的那一头，写完就只读不写：`( exec 3<>/dev/tcp/127.0.0.1/端口; printf 'scene\n' >&3; timeout 4 cat <&3 )`。写成 `( printf 'scene\n'; sleep 4 ) | timeout 4 cat <&3` 的话，命令进了一条没人读的管道，游戏一个字都收不到，看着像「调试口没应」，其实游戏好好的（2026-12-03 我就这么看错过一回，把掌机上正开着的一局当成卡死给关了）。
 
 走不动了的两种局面，主角真的跳一下、等脆格长回来再看：
 

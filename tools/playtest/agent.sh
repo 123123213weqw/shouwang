@@ -404,6 +404,9 @@ REMOTE_SH
 			echo "========== 结算面板 $r =========="
 			env SW_OPENING=off SW_BOOT_WAIT=2 SW_RES=$r "$0" "$TAG" drive tools/playtest/steps_over_panel.txt "over_$r" || { echo "RESULT 完整回归：没过，停在「结算面板 $r」"; exit 1; }
 		done
+		# 调试遥控那个口：连上却不发命令的连接过两秒要被请走（掌机上攒过 73 个，每一帧挨个问一遍）；只发一个回车的答一声就挂断
+		echo "========== 调试口 =========="
+		env SW_OPENING=off SW_BOOT_WAIT=2 "$0" "$TAG" drive tools/playtest/steps_port.txt port || { echo "RESULT 完整回归：没过，停在「调试口」"; exit 1; }
 		# 临时指定的难度、开场不写进共用的测试存档
 		echo "========== 存档隔离 =========="
 		SW_RULESET=hard SW_OPENING=off "$0" "$TAG" drive tools/playtest/steps_save.txt save_isolation || { echo "RESULT 完整回归：没过，停在「存档隔离」"; exit 1; }
