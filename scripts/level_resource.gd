@@ -24,6 +24,14 @@ class_name LevelResource extends Resource
 @export var brittle_regrows := true
 ## 求解器算出来的一条解法：依次落地的格子（字符画的坐标）。真机机器人和测试照着它走一遍，核对"这一关真的过得去"
 @export var solution: Array[Vector2i] = []
+## solution 里哪几项（从 0 数）是放技能而不是跳：角色关的解法里技能是玩家主动放的。空的就是一路跳过去（守夜人的关）
+@export var skill_steps: Array[int] = []
+## 这一关最多放几次技能；-1 不限
+@export var skill_limit := -1
+## 货郎的担子里是什么：字符画里的一个字母（U 纸伞、L 莲蓬、B 食盒、H 斗笠……）。谜题关里由关卡指定，不随机；别的角色不看
+@export var pedlar_item := ""
+## 这一关是给哪个角色画的（角色资源的路径）；空的就是谁都能玩
+@export var for_character: String = ""
 
 ## 这一关的规矩（更鼓、追影……，一条规矩一个文件，见 scripts/twists/）：玩法因此不一样。
 ## 数写在关卡里；难度档不添规矩，只管松紧（Ruleset 的 twist_time_mul、twist_chase_mul）。空的就是只有基本的规矩
@@ -44,19 +52,52 @@ func twist(id: String) -> LevelTwist:
 @export var lanes: Array[Vector2i] = []
 @export var lanes_by_column := false
 
-## 巡夜的关卡：resources/campaign/ 里的每一个文件，按文件名排（c1_1、c1_2……c4_6，所以是章节、关数的顺序；一章别超过 9 关）。
+## 巡夜的关卡：一个目录里的每一个文件，按文件名排（c1_1、c1_2……c4_6，所以是章节、关数的顺序；一章别超过 9 关）。
 ## 一个都读不到返回空数组（调用的人留着场景里摆的那个列表当后备）
-static func load_campaign() -> Array[LevelResource]:
-	var names: Array[String] = []
-	var dir := DirAccess.open("res://resources/campaign")
+## 每个角色可以有一套自己的关卡：resources/campaign/<角色 id>/（角色 id 就是角色资源的文件名，见 CharacterResource.id）。
+## for_character 给了、而且那个目录里有文件，就读那一套；不然读 resources/campaign/ 本身（谁都能玩的那一套）。
+## 这样求解器、测试和游戏读到的是同一套
+## 巡夜的关卡：共用目录（resources/campaign/）里的；这个角色有自己的一套（resources/campaign/<角色 id>/）就读那一套。
+## 共用目录里生成出来的关（第 1、2 关，按角色自己的参数摆棋）谁都能玩，留在头里；画出来的谜题关各用各的——
+## 所以有自己一套的角色是"共用的生成关 + 自己目录里的关"，关数和守夜人的一样
+static func load_campaign(for_character: String = "") -> Array[LevelResource]:
+	var base := "res://resources/campaign"
+	var out := _load_dir(base)
+	if for_character == "":
+		return out
+	var own_dir := base + "/" + for_character
+	if not DirAccess.dir_exists_absolute(own_dir):
+		return out
+	var own := _load_dir(own_dir)
+	if own.is_empty():
+		return out
+	var mixed: Array[LevelResource] = []
+	for res in out:
+		if not res.puzzle: mixed.append(res)            # 生成出来的关（不是谜题关）共用
+	mixed.append_array(own)
+	return mixed
+
+## 一个目录里的关卡资源，按文件名排好
+static func _load_dir(dir_path: String) -> Array[LevelResource]:
+	var dir := DirAccess.open(dir_path)
 	if dir == null: return []
+	var names: Array[String] = []
 	for f in dir.get_files():
 		# 导出包里文字资源改存成二进制的，文件名后面多一个 .remap
 		if f.ends_with(".tres") or f.ends_with(".tres.remap"):
 			names.append(f.trim_suffix(".remap"))
-	names.sort()
+	# 按序号排，不按字符串排：字符串排的话 ikk_10 会排到 ikk_2 前面
+	names.sort_custom(func(a: String, b: String) -> bool: return _order_key(a) < _order_key(b))
 	var out: Array[LevelResource] = []
 	for f in names:
-		var res := load("res://resources/campaign/" + f) as LevelResource
+		var res := load(dir_path + "/" + f) as LevelResource
 		if res != null and not res.map.is_empty(): out.append(res)
 	return out
+
+## 文件名里的序号补成四位数（ikk_9.tres → ikk_0009.tres），好按先后排。名字里没有数字的原样返回
+static func _order_key(name: String) -> String:
+	var re := RegEx.new()
+	re.compile("^(.*_)(\\d+)((?:\\.tres)?)$")
+	var m := re.search(name)
+	if m == null: return name
+	return "%s%04d%s" % [m.get_string(1), int(m.get_string(2)), m.get_string(3)]

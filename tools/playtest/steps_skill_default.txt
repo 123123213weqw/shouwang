@@ -1,0 +1,178 @@
+# 守夜人在自己的关里放技能：点灯一回挑两下——每一步离线先算、真游戏里落地以后逐项比对。
+# 走的是守夜人自己的头两张（resources/campaign/default/，在游戏里是第 3、4 关）：
+# 第 3 关 点灯：灯道 4 盏，充能满了：按了技能又取消（充能一格没少）；挑第一下（灯落在前头的 (5,2)，还在选目标上、充能没清），
+#             挑第二下（身后的 (3,2)，选完了充能才清）；两盏新灯一收水车就开了（点出来的灯也数），后头的空格不占步；
+# 第 4 关 补数：四盏灯以后充能满：挑了一下 (3,1) 就走开（算用过了：充能清了；点出来的那盏收不回来，水车要的数不够，
+#             这一局过不去）→ 重来；真按键：空格进选目标、空格放一盏、挪一格、空格再放一盏 → 踩着两盏新灯、收完剩下的灯，数够了，进水车。
+# 模拟器、求解器、机器人三处的规矩（scripts/board_sim.gd use_skill、tools/puzzle_solver.gd、本地 model.py）：
+#   挑一下、两下都行；点出来的灯就是一盏普通的灯（踩上去不占步、连击 +1、充一格、数进水车要的数）；
+#   选完了（或者选到一半走开）才把充能清掉。
+#   SW_OPENING=off SW_BOOT_WAIT=2 SW_HOST=WZU_V100 SW_RENDERER=gl SW_AUDIO=Dummy tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_default.txt skill_default
+sleep 2
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 3
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+call pad_adapter.gd debug_state
+# 守夜人的前两关是共用的生成关（石步、环桥）；它自己的关从第 3 关起
+call pad_adapter.gd debug_goto_level 3
+sleep 8
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 01_start
+
+# ---------- 第 3 关 点灯：灯道 4 盏，一格格跳，每一步都和离线比 ----------
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+# 按了技能又取消：充能一格没少（debug_skill 自己报充能）
+call pad_adapter.gd debug_skill 0 -2
+sleep 3
+call pad_adapter.gd debug_puzzle_state
+# 挑第一下：灯落在 (5,2)。真游戏走玩家那一套：按技能 → 进选目标 → 光标挪到这一格 → 确认。
+# 放完还在选目标上（还剩一下没挑）：充能没清，连击不变
+call pad_adapter.gd debug_skill 5 2
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 02_one
+# 挑第二下：灯落在身后的 (3,2)（走过收过灯的空格也能点），选完了充能才清零
+call pad_adapter.gd debug_skill 3 2
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 03_two
+# 踩着两盏新灯过去：各加一连击。头一盏收了水车就开了（要 5 盏，点出来的灯也数），开了以后踩空格不占步
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 7 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 04_l1_lamps
+# 进水车
+call pad_adapter.gd debug_puzzle_hop 8 2
+sleep 4
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 05_l1_done
+
+# ---------- 第 4 关 补数：过关以后自己进下一关 ----------
+sleep 10
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 06_l2_start
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+# 挑了一下 (3,1) 就走开：算用过了——充能清了。点出来的那盏留在身后收不回来：木桩上两盏补不上，水车开不了
+call pad_adapter.gd debug_skill 3 1
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 7 2
+sleep 4
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 07_l2_left_early
+# 重来。重载要等灯一件一件落完，多等一会儿
+call pad_adapter.gd debug_goto_level 4
+sleep 14
+call pad_adapter.gd debug_puzzle_check start
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_puzzle_hop 1 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 2 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 3 2
+sleep 3
+call pad_adapter.gd debug_puzzle_hop 4 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+# 真按键：空格进选目标
+key Space
+sleep 2
+call pad_adapter.gd debug_state
+snap 08_l2_aiming
+# 空格放一盏（还在选目标上，充能没清）
+key Space
+sleep 3
+call pad_adapter.gd debug_state
+# 光标挪一格，再放一盏：选完了充能清零
+key Right
+sleep 1
+call pad_adapter.gd debug_state
+key Space
+sleep 4
+call pad_adapter.gd debug_state
+call pad_adapter.gd debug_puzzle_cells
+call pad_adapter.gd debug_puzzle_state
+snap 09_l2_two
+# 两盏新灯落在 (3,1)、(4,1)：踩着它们过去（各加一连击、充一格），收完剩下的三盏，数够了（木桩上两盏补上了），进水车
+call pad_adapter.gd debug_puzzle_hop 3 1
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 4 1
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 5 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 6 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_hop 7 2
+sleep 3
+call pad_adapter.gd debug_puzzle_check match
+call pad_adapter.gd debug_puzzle_state
+snap 10_l2_lamps
+call pad_adapter.gd debug_puzzle_hop 8 2
+sleep 4
+call pad_adapter.gd debug_puzzle_state
+call pad_adapter.gd debug_state
+snap 11_l2_done

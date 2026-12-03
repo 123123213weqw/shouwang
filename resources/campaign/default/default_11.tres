@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="LevelResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_resource.gd" id="1_lr"]
+
+[resource]
+script = ExtResource("1_lr")
+level_name = "两回"
+chapter = 3
+map = Array[String](["   TTTT", "     ...", "SoooooooP"])
+base_color = Color(0.80, 0.20, 0.13, 1)
+fish_before_end_portal = 0
+starting_credits = 6
+puzzle = true
+max_moves_left = 1
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(5, 1), Vector2i(5, 2), Vector2i(6, 1), Vector2i(5, 2), Vector2i(6, 2), Vector2i(7, 2), Vector2i(6, 1), Vector2i(5, 1), Vector2i(7, 1), Vector2i(5, 1), Vector2i(7, 1), Vector2i(8, 2)])
+skill_steps = Array[int]([6, 7, 12, 13])
+for_character = "default"
+wind = Vector2i(0, -1)

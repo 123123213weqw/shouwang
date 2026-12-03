@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="LevelResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_resource.gd" id="1_lr"]
+
+[resource]
+script = ExtResource("1_lr")
+level_name = "顺水"
+chapter = 3
+map = Array[String](["                    T", "                    ..oo", "Sooo...o...o...o...oo", "                      oP"])
+base_color = Color(0.80, 0.20, 0.13, 1)
+fish_before_end_portal = 0
+starting_credits = 6
+puzzle = true
+max_moves_left = 13
+brittle_regrows = false
+solution = Array[Vector2i]([Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(6, 2), Vector2i(7, 2), Vector2i(8, 2), Vector2i(9, 2), Vector2i(10, 2), Vector2i(11, 2), Vector2i(12, 2), Vector2i(13, 2), Vector2i(14, 2), Vector2i(15, 2), Vector2i(16, 2), Vector2i(17, 2), Vector2i(17, 2), Vector2i(18, 2), Vector2i(19, 2), Vector2i(20, 1), Vector2i(21, 1), Vector2i(22, 1), Vector2i(22, 3), Vector2i(23, 3)])
+skill_steps = Array[int]([17])
+for_character = "nohz"
+wind = Vector2i(1, 0)

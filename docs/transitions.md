@@ -159,6 +159,8 @@ tools/playtest/assemble_transition.sh <样式>     # 本机拼（要 ffmpeg）�
 - **新标签第一次**：`setup` → `sync` → `import`，然后 `check` 才有意义（没导入过的时侯 `check` 会报一大串"找不到类型"，不是错）。
 - **读量出来的数**：任何时侯 `call pad_adapter.gd debug_transition 0`。
 - 录片的时侯游戏每帧要存一张图，那一趟的帧时间是 25 毫秒上下，不算数；判断卡没卡只看 `steps_transition.txt` 那一次。
+- 显卡被别的任务占着、只好软件渲染（`SW_RENDERER=gl`，显卡名里有 llvmpipe）的时侯，全屏的墨迹一帧本来就要八九十毫秒，
+  量的是光栅化的工夫、不是卡：那一行会写「软件渲染 …，卡顿不判」，长短照判。要判卡顿，找一台显卡空着的机器跑。
 - 本机不编译任何东西（也不装工具链）。本机只做：改代码、拼片子（ffmpeg、Pillow）、看图。
 
 ## 交什么

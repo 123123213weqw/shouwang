@@ -1,4 +1,5 @@
 # 对战的五种玩法各打一局，主角交给机器人：开局、打一会儿、看一眼战况、查这一局没套标题页上选的难度，回标题页再开下一种。
+# 退出以前先让机器人停手（debug_versus_auto 0）：它不停，轮战里几秒换一张棋盘，点「返回」「主菜单」的时候幕布正盖着，点了没反应，退不回标题页（2026-12-03 整轮回归里连着栽过两回）。
 # SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_versus_play.txt vplay
 # all 里跑这一步的时侯带着 SW_RULESET=extreme（临时指定最难的 difficulty 不写进存档）：对战的局照样不该套它，查的就是这个
 sleep 2
@@ -14,6 +15,8 @@ click_btn HudReturnButton
 sleep 1
 ui
 snap 02_rush_menu
+# 先让替主角打的机器人停手再退出去：轮战里它几秒就换一张棋盘，点击赶上下游关的幕布就没反应
+call pad_adapter.gd debug_versus_auto 0
 to_title
 # 2 追影
 call pad_adapter.gd debug_versus 2 1
@@ -21,6 +24,8 @@ sleep 12
 call pad_adapter.gd debug_versus_check
 call pad_adapter.gd debug_versus 0
 snap 03_shadow
+# 先让替主角打的机器人停手再退出去：轮战里它几秒就换一张棋盘，点击赶上下游关的幕布就没反应
+call pad_adapter.gd debug_versus_auto 0
 to_title
 # 3 夺岸
 call pad_adapter.gd debug_versus 3 1
@@ -28,6 +33,8 @@ sleep 12
 call pad_adapter.gd debug_versus_check
 call pad_adapter.gd debug_versus 0
 snap 04_territory
+# 先让替主角打的机器人停手再退出去：轮战里它几秒就换一张棋盘，点击赶上下游关的幕布就没反应
+call pad_adapter.gd debug_versus_auto 0
 to_title
 # 4 轮战
 call pad_adapter.gd debug_versus 4 1
@@ -35,6 +42,8 @@ sleep 12
 call pad_adapter.gd debug_versus_check
 call pad_adapter.gd debug_versus 0
 snap 05_blitz
+# 先让替主角打的机器人停手再退出去：轮战里它几秒就换一张棋盘，点击赶上下游关的幕布就没反应
+call pad_adapter.gd debug_versus_auto 0
 to_title
 # 5 对弈
 call pad_adapter.gd debug_versus 5 1

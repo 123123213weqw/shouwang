@@ -5,9 +5,15 @@
 #   第一章（第 3、4 关）第一台，第二章（第 5 到 8 关）前两台，第三章（第 9 到 12 关）前两台，第四章（第 13 到 18 关）三台。简单档不要求（那一档本来就松），只报输赢
 #   照解法走的（机器人 1）：每一关都要过。哪一跳引擎说跳不到，就是解法和引擎对不上（AUTOPLAY_BROKEN）
 # 用法: puzzle_bots_v100.sh <工程目录> [from=3] [to=18]
+#   别的角色自己的一套关（resources/campaign/<角色 id>/，16 张，在游戏里是第 3 到 18 关）：SW_CHAR 是选人界面上的第几张卡
+#   （守夜人 0、小鼓手 5），SW_LEVEL_MAP 是四章各到第几关（逗号隔开；默认 4,8,12,18 是守夜人的，角色自己的 16 张是 6,10,14,18）。
+#   各章要求前几台不动脑的机器人输：1、2、2、3。
+#     SW_CHAR=5 SW_LEVEL_MAP=6,10,14,18 tools/playtest/agent.sh a7 pbots 3 18
 # 环境变量同 launch_v100.sh（SW_AUTO_PACE 设机器人每走一步等几秒）。每打完一遍截一张图。
 # 退出码：照解法走的有哪一关没过、该输的机器人赢了、出现过"跳不到"、或者日志里有报错，就是 1
 PROJECT="$1"; FROM="${2:-3}"; TO="${3:-8}"
+CHAR="${SW_CHAR:-0}"; MAP="${SW_LEVEL_MAP:-4,8,12,18}"
+IFS=',' read -r -a ENDS <<< "$MAP"
 P="pbots"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUN="${SW_RUN:-/home/wzu/shouwang-run}"; SNAP="${SW_SNAP:-/tmp/sw_snap}"; LOG="${SW_LOG:-/tmp/shouwang_run.log}"
@@ -32,7 +38,7 @@ sleep 6
 rcc "call pad_adapter.gd debug_unlock_all" >/dev/null
 scene=""
 for try in 1 2 3 4; do
-	rcc "call pad_adapter.gd debug_pick_character 0" >/dev/null
+	rcc "call pad_adapter.gd debug_pick_character $CHAR" >/dev/null
 	sleep 10
 	scene=$(rcc "scene" | grep "^OK scene" | cut -c1-100)
 	case "$scene" in *main.tscn*) break ;; esac
@@ -106,7 +112,8 @@ cp "$LOG" "$RUN/shots/${P}_run.log"
 echo "== 结论 =="
 fail=0
 for lv in $(seq "$FROM" "$TO"); do
-	if [ "$lv" -le 4 ]; then must=1; elif [ "$lv" -le 12 ]; then must=2; else must=3; fi
+	# 这一关在哪一章（各章到第几关见 SW_LEVEL_MAP），这一章要求前几台不动脑的机器人输
+	if [ "$lv" -le "${ENDS[0]}" ]; then must=1; elif [ "$lv" -le "${ENDS[1]}" ]; then must=2; elif [ "$lv" -le "${ENDS[2]}" ]; then must=2; else must=3; fi
 	said=""; bad=0
 	for b in 0 1 2; do
 		r=$(awk -v l="$lv" -v w="$b" '$1 == "PBOTS" && $2 == l && $3 == w {print $4}' "$RES")

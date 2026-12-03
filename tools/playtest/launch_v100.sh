@@ -45,6 +45,20 @@ LOG="${SW_LOG:-/tmp/shouwang_run.log}"
 RES="${SW_RES:-1280x720}"
 N=$(nproc)
 THREADS="${SW_THREADS:-5}"
+# 几个标签同时跑的时侯各用各的存档（SW_OWN_SAVE=1，agent.sh 传过来）：存档在 user:// 下，默认这台机器上的几个标签共用一份，
+# 一边换难度、一边读，互相搅。头一回先从公用的那份复制这一款游戏的目录当底（~/.local/share/godot 里还放着别的游戏的，不动）：
+# 步骤文件都默认「玩法卡片都看过了」（记在存档里），空白存档的话第一次见到更鼓就弹卡片、把游戏暂停，哪一步都过不了
+if [ "${SW_OWN_SAVE:-}" = 1 ]; then
+	if [ ! -d "$RUN/xdg-data" ] && [ -d "$HOME/.local/share/godot/app_userdata" ]; then
+		app="$(sed -n 's/^config\/name="\(.*\)"$/\1/p' "$PROJECT/project.godot" | head -n 1)"
+		if [ -n "$app" ] && [ -d "$HOME/.local/share/godot/app_userdata/$app" ]; then
+			rm -rf "$RUN/xdg-data.tmp"
+			mkdir -p "$RUN/xdg-data.tmp/godot/app_userdata" && cp -a "$HOME/.local/share/godot/app_userdata/$app" "$RUN/xdg-data.tmp/godot/app_userdata/" && mv "$RUN/xdg-data.tmp" "$RUN/xdg-data"
+		fi
+	fi
+	[ -d "$RUN/xdg-data" ] || mkdir -p "$RUN/xdg-data"
+	export XDG_DATA_HOME="$RUN/xdg-data"
+fi
 mkdir -p "$RUN"
 [ -f "$RUN/game.pid" ] && { kill "$(cat "$RUN/game.pid")" 2>/dev/null; rm -f "$RUN/game.pid"; }
 [ -f "$RUN/xvfb.pid" ] && { kill "$(cat "$RUN/xvfb.pid")" 2>/dev/null; rm -f "$RUN/xvfb.pid"; }

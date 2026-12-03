@@ -14,6 +14,7 @@ const RANDOM := "random"
 const RANDOM_POOL := ["lanterns", "steps", "wheel", "ink"]          # 随机的那一池。原来的石砖墙（tiles）和涟漪开合（ripple）不进随机，要看得单独指定
 const STYLE_DIR := "res://scripts/uis/transitions/"
 const HITCH_MS := 25.0        # 过渡里最长的一帧过了这么多毫秒，就算卡了一下（服务器上平时一帧 10 毫秒上下）
+const SOFT_ADAPTERS := ["llvmpipe", "software"]     # 软件渲染的显卡名里有这些：一帧本来就要八九十毫秒，卡顿不判（见 _software）
 const INK := Color(0.04, 0.06, 0.07)
 
 var is_opened: bool = true    ## 画面是不是盖着的（或者正在盖）。开机的时候是盖着的
@@ -214,7 +215,16 @@ func report(back := 0) -> String:
 	if _level_trips(r) < 2: return "RESULT 过渡：通过（%s；头一趟，不判）" % text
 	var bad := _verdict(r)
 	if bad != "": return "RESULT 过渡：没过（%s；%s）" % [text, bad]
+	if _software(): return "RESULT 过渡：通过（%s；软件渲染 %s，一帧本来就慢，卡顿不判）" % [text, RenderingServer.get_video_adapter_name()]
 	return "RESULT 过渡：通过（%s）" % text
+
+## 这台机器是不是软件渲染（llvmpipe：显卡被别的任务占着，服务器上只好用 SW_RENDERER=gl 这么跑）。全屏的墨迹软件一帧要画
+## 八九十毫秒，量出来的是光栅化的工夫、不是卡：卡顿不判（长短照判），报里写明。显卡真在用的时侯照旧判
+static func _software() -> bool:
+	var adapter := str(RenderingServer.get_video_adapter_name()).to_lower()
+	for s in SOFT_ADAPTERS:
+		if adapter.contains(s): return true
+	return false
 
 ## 这几段各多久、最长的一帧多长。没量过的那一段（开机掀幕没有盖住……）不写
 func _phases(r: Dictionary) -> String:
@@ -224,15 +234,17 @@ func _phases(r: Dictionary) -> String:
 	if r.has("reveal"): parts.append("掀开 %.2f 秒，最长一帧 %.1f 毫秒" % [_secs(r.reveal), _ms(r.reveal)])
 	return "；".join(parts)
 
-## 这一趟哪儿不对；没问题返回空字符串。换关换得快的局（fast）每一段最多 0.9 秒，别的局 0.25 到 1.6 秒
+## 这一趟哪儿不对；没问题返回空字符串。换关换得快的局（fast）每一段最多 0.9 秒，别的局 0.25 到 1.6 秒。
+## 卡顿只在显卡真在用的时侯判（软件渲染一帧本来就慢，见 _software）
 func _verdict(r: Dictionary) -> String:
 	var fast := bool(r.get("fast", false))
 	var top := 0.9 if fast else 1.6
 	var bad: Array[String] = []
+	var soft := _software()
 	for phase in ["cover", "reveal"]:
 		if not r.has(phase): continue
 		var who := "盖住" if phase == "cover" else "掀开"
-		if _ms(r[phase]) > HITCH_MS: bad.append("%s的时候卡了一下（最长一帧 %.1f 毫秒）" % [who, _ms(r[phase])])
+		if _ms(r[phase]) > HITCH_MS and not soft: bad.append("%s的时候卡了一下（最长一帧 %.1f 毫秒）" % [who, _ms(r[phase])])
 		if _secs(r[phase]) > top: bad.append("%s得太慢（%.2f 秒）" % [who, _secs(r[phase])])
 		if _secs(r[phase]) < 0.25: bad.append("%s得太快（%.2f 秒）" % [who, _secs(r[phase])])
 	return "；".join(bad)

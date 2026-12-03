@@ -6,6 +6,8 @@ click_btn PlayButton
 sleep 3
 call pad_adapter.gd debug_pick_character 0
 sleep 6
+# 画面正下方那个技能按钮得是 94×94（方框、图标都撑在这个尺寸上；2026-11-30 抽 HUD 场景的那一回它缩成过一个点）
+call pad_adapter.gd debug_skill_button_check
 call pad_adapter.gd debug_charge 9
 sleep 1
 # 进了第 1 关、充能充满：aim=0 left=0 cand=0
