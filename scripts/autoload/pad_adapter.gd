@@ -172,7 +172,7 @@ func place_cursor(p: Vector2) -> void:
 	_cursor_pos = p
 
 ## 自动测试用（tools/playtest/steps_port.txt）：开 n 个"连着但不发命令"的客户端连接，手一直拉着不松。
-## 引擎 4.5 里 get_status 只回缓存的状态，客户端连接要自己 poll 才会从"正连"变成"连着"；服务器沙箱里
+## 引擎（4.7）里 get_status 只回缓存的状态，客户端连接要自己 poll 才会从"正连"变成"连着"；服务器沙箱里
 ## 也要等它连上了才把这条连接交给监听口（掌机上内核是立刻交的）
 ##   call pad_adapter.gd debug_port_chatter 5
 func debug_port_chatter(n: int) -> String:
