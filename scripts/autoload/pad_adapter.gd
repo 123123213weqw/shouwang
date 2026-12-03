@@ -1968,26 +1968,13 @@ func debug_menu_layout() -> String:
 		if row is Control and row.visible: _add_row_items(items, row)
 	return _layout_report("暂停菜单版面", items)
 
-## 排查用：结算面板出来、按钮都露面以后（分数报完要等几秒），把标题、小字、左下每一行、右边的纪录列表量一遍：
-## 不出画面，左下的行不压到纪录列表上
+## 排查用：结算面板出来、底栏的按钮都露面以后（分数报完要等几秒），把卡片上的东西量一遍：不出卡片、不互相压。
+## 怎么量归结算面板自己管（它知道卡片里的东西各在哪儿）
 ##   call pad_adapter.gd debug_over_layout
 func debug_over_layout() -> String:
 	var main := get_node_or_null("/root/Main")
 	if main == null or not main.final_score_control.visible: return "RESULT 结算面板版面：没过，结算面板没出来"
-	var items: Array = []
-	for l in [main.final_score_control.game_over, main.final_score_control.completed]:
-		if l.visible: items.append(["标题", Tutorial.text_rect(l), false])
-	if main.over_note.visible: items.append(["标题下的小字", Tutorial.text_rect(main.over_note), false])
-	if not main.final_score_control.buttons_container.visible: return "RESULT 结算面板版面：没过，左下的按钮还没露面（分数还没报完？）"
-	for row in main.final_score_control.buttons_container.get_children():
-		if row is Control and row.visible: _add_row_items(items, row)
-	var records: Control = main.leader_board_container_control.v_box_container
-	if records != null and records.visible: items.append(["纪录列表", Rect2(records.global_position, records.size), false])
-	var face: Control = main.final_score_control.get_node_or_null("ScoreContainer/Control")
-	if face != null:
-		for l in face.get_children():
-			if l is Label and l.visible: items.append(["分数", Tutorial.text_rect(l), false])
-	return _layout_report("结算面板版面", items)
+	return main.final_score_control.debug_layout()
 
 ## 一行按钮量它看得见的字（带图标的按整个按钮算）；加减器那一行把它里面的箭头、档名各量一样
 func _add_row_items(items: Array, row: Control) -> void:
@@ -2049,8 +2036,10 @@ func debug_difficulty_check(tier: String, where: String) -> String:
 				if main.moves_left != maxi(want_moves, 1): bad.append("带着 %d 步进来，该是 %d" % [main.moves_left, maxi(want_moves, 1)])
 		"over":
 			if not main.final_score_control.visible or not main.final_score_control.game_over.visible: bad.append("结算面板没出来")
-			if not main.final_score_control.buttons_container.visible: bad.append("结算面板左下的按钮还没露面")
-			if not main.over_note.visible or main.over_note.text == "": bad.append("标题下的小字没露面")
+			if not main.final_score_control.buttons_container.visible: bad.append("结算面板底栏的按钮还没露面")
+			# 小字条上只有"还剩几次"这一句：重来次数有限的档才露面，露了面就不能是空的
+			if main.over_note.visible and main.over_note.text == "": bad.append("标题下的小字是空的")
+			if r.retry_max > 0 and main.can_retry() and not main.over_note.visible: bad.append("该写「还剩几次」的小字没露面")
 			var retry: Node = main.final_score_control.buttons_container.get_node_or_null("RetryLevelButton")
 			if retry != null and retry.visible != main.can_retry(): bad.append("「再守这一关」露不露面不对")
 			# 这一局的成绩记在用过的最低一档名下
@@ -2106,6 +2095,136 @@ func debug_save_broken_check() -> String:
 	if problems.is_empty():
 		return "RESULT 存档读不出来：通过（当没有存档接着走，坏文件挪到一边留着）"
 	return "RESULT 存档读不出来：没过，%s" % "；".join(problems)
+
+## 对战的玩法分出胜负时给结算面板的说法（照 scripts/versus/ 里各处的原文），debug_settle 摆样子用
+const SETTLE_VERSUS := [
+	"岸是你的了\n同时亮着 7 盏灯，占了七成",        # 夺岸赢了：第二行最长的一种
+	"天快亮了，岸没守住\n同时亮着 21 盏，还差 6 盏",  # 夺岸输了
+	"你赢了\n3 比 1",                             # 对弈
+]
+
+## 自动测试用（tools/playtest/steps_over_panel.txt）：把结算面板的几种样子摆出来拍图、量版面，不用真打到那一步。在关卡里调。
+## n 是哪一种：
+##   1  巡夜没过，能有限次重来的档（困难）：有"再守这一关"，小字条上写着还剩几次，难度加减器
+##   2  巡夜没过，不能重来的档（非常困难）：没有"再守这一关"，小字条上只有加减器
+##   3  长夜：标题"长夜未尽"，小字条上"守到了第 N 更"
+##   4  5  6  对战的局（要先真的开一局）：照上面的说法分出胜负——夺岸赢了、夺岸输了、对弈赢了
+##   7  守到天明
+##   8  巡夜没过，一条成绩都没有（右栏写着"还没有纪录"）
+## 巡夜、长夜、守到天明那几种先把成绩表填成八条（只在内存里，不写存档）：测试存档里只有一两条，看不出条数多了以后列哪几条
+##   call pad_adapter.gd debug_settle 1
+func debug_settle(n: int) -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null or main.final_score_control == null: return "RESULT 结算面板摆样子：没过，不在关卡里"
+	if n >= 4 and n <= 6:
+		if main.versus == null: return "RESULT 结算面板摆样子：没过，这一局不是对战的局"
+		main.score = 3
+		main.versus.finish(n != 5, SETTLE_VERSUS[n - 4])
+	elif (n >= 1 and n <= 3) or n == 7 or n == 8:
+		# 一条成绩都没有：成绩表清空，这一局算试玩局（试玩局不记成绩；不然只要打过一关，这一局自己就会记成第一条）
+		if n == 8: Game.best_records = {}
+		else: _settle_records()
+		main.practice = n == 8
+		main.score = 3529
+		main.fail_title = ""
+		var tier := 2 if n == 1 else (3 if (n == 2 or n == 8) else 1)      # 困难 / 非常困难 / 中等
+		if Game.rulesets.size() > tier:
+			# 难度走 change_difficulty 换：步数上限、右上角的旗子这些才跟着换（游戏里也是在结算面板上点箭头换的）
+			var now: int = Game.rulesets.find(main.ruleset)
+			if now >= 0 and now != tier: main.change_difficulty(tier - now)
+			main.run_ruleset = Game.rulesets[tier]
+		main.level_retries = 1 if n == 1 else 0
+		Game.game_mode = Game.GameMode.ENDLESS if n == 3 else Game.GameMode.CAMPAIGN
+		var level: int = main.current_level_index
+		if n == 3: main.current_level_index = 5              # 只为了小字和成绩上写"第 6 更"，摆完就改回来
+		main.end_game()
+		main.current_level_index = level
+		if n == 7: main._show_completed()
+	else:
+		return "没有第 %d 种（1 到 8）" % n
+	return "结算面板摆好了（第 %d 种）" % n
+
+## debug_settle 摆出来的样子对不对（编号一一对应）：标题、小字条上的话、难度加减器、"再守这一关"、纪录列了几条；
+## 结算面板出来的时侯顶栏、连击区、技能槽都收起来了。等底栏的按钮露面以后调。结论给 RESULT
+##   call pad_adapter.gd debug_settle_check 1
+func debug_settle_check(n: int) -> String:
+	var main := get_node_or_null("/root/Main") as Main
+	if main == null or main.final_score_control == null: return "RESULT 结算面板（第 %d 种）：没过，不在关卡里" % n
+	if n < 1 or n > 8: return "没有第 %d 种（1 到 8）" % n
+	var p: FinalScoreControl = main.final_score_control
+	if not p.visible: return "RESULT 结算面板（第 %d 种）：没过，结算面板没出来" % n
+	var bad: Array[String] = []
+	if not p.buttons_container.visible: bad.append("底栏的按钮还没露面")
+	var title: String = p.game_over.text if p.game_over.visible else (p.completed.text if p.completed.visible else "")
+	var note: String = main.over_note.text if main.over_note.visible else ""
+	var retry: Node = p.buttons_container.get_node_or_null("RetryLevelButton")
+	if main.hud.top_bar.visible or main.hud.get_node("LeftColumn").visible or main.hud.get_node("BottomBar").visible:
+		bad.append("结算面板出来了，顶栏、连击区、技能槽没收起来")
+	# 每一种该有的样子：标题；小字条上的话（空是没有）；难度加减器；"再守这一关"；纪录几条
+	#（-1 是对战的局：不记成绩，纪录那一栏整个不露）
+	var want: Array = [
+		["灯火暗了", "再守这一关还剩 2 次", true, true, 4],
+		["灯火暗了", "", true, false, 4],
+		["长夜未尽", "守到了第 6 更", true, false, 4],
+		["岸是你的了", "同时亮着 7 盏灯，占了七成", false, false, -1],
+		["天快亮了，岸没守住", "同时亮着 21 盏，还差 6 盏", false, false, -1],
+		["你赢了", "3 比 1", false, false, -1],
+		["守到天明", "", false, false, 4],
+		["灯火暗了", "", true, false, 0],
+	][n - 1]
+	if title != want[0]: bad.append("标题是「%s」，该是「%s」" % [title, want[0]])
+	if note != want[1]: bad.append("小字条上是「%s」，该是「%s」" % [note, want[1]])
+	if main.over_stepper.visible != want[2]: bad.append("难度加减器%s" % ("没露面" if want[2] else "不该露面"))
+	if (retry != null and retry.visible) != want[3]: bad.append("「再守这一关」%s" % ("没露面" if want[3] else "不该露面"))
+	var rows: Array = p.leader_board.scores
+	var heading: Label = p.leader_board.get_parent().get_node("RecordsHeading")
+	if want[4] < 0:
+		if p.leader_board.visible or heading.visible: bad.append("对战的局不记成绩，纪录那一栏不该露面")
+	else:
+		if not p.leader_board.visible or not heading.visible: bad.append("纪录那一栏没露面")
+		if rows.size() != want[4]: bad.append("纪录列了 %d 条，该是 %d 条" % [rows.size(), want[4]])
+		# 这一会（模式）的成绩表里有几条，列出来的前几条就得都是它的；条数够了（最多列 want[4] 条）才轮到别的模式
+		var mode_name := "长夜" if n == 3 else "巡夜"
+		var mode := Game.GameMode.ENDLESS if n == 3 else Game.GameMode.CAMPAIGN
+		var mine := 0
+		for key in Game.best_records:
+			if int((key as String).split("/")[0]) == int(mode): mine += 1
+		var want_mine := mini(mine, want[4])
+		for i in rows.size():
+			var of_mine: bool = rows[i].name_label.text.begins_with(mode_name)
+			if (i < want_mine) != of_mine:
+				bad.append("纪录的第 %d 条是「%s」：%s" % [i + 1, rows[i].name_label.text,
+					"该先列这一局所在的模式" if i < want_mine else "这一模式的已经列完了，后面不该再有"])
+				break
+		if want[4] == 0 and not p.leader_board.no_response_label.visible: bad.append("一条成绩都没有，没写「还没有纪录」")
+	if bad.is_empty():
+		return "RESULT 结算面板（第 %d 种）：通过（标题「%s」，小字「%s」，纪录 %d 条）" % [n, title, note, rows.size()]
+	return "RESULT 结算面板（第 %d 种）：没过，%s" % [n, "；".join(bad)]
+
+## 结算面板摆样子用的成绩表（键是 "模式/难度id/角色id"）：巡夜五条——四档难度、两个同伴，分数高的不一定档高；
+## 长夜三条。第一位同伴是现在选的这位
+func _settle_records() -> void:
+	var first: String = Game.selected_character.id if Game.selected_character != null else str(Game.characters[0].id)
+	var second: String = first
+	for c in Game.characters:
+		if c.id != first:
+			second = c.id
+			break
+	var t: Array = []
+	for r in Game.rulesets:
+		t.append(r.id)
+	while t.size() < 4:
+		t.append("normal")
+	Game.best_records = {
+		"0/%s/%s" % [t[0], second]: {"score": 5200, "level": 30},
+		"0/%s/%s" % [t[1], first]: {"score": 4100, "level": 21},
+		"0/%s/%s" % [t[2], first]: {"score": 3529, "level": 18},
+		"0/%s/%s" % [t[3], first]: {"score": 900, "level": 4},
+		"0/%s/%s" % [t[1], second]: {"score": 2600, "level": 15},
+		"1/%s/%s" % [t[0], first]: {"score": 3000, "level": 9},
+		"1/%s/%s" % [t[1], first]: {"score": 1204, "level": 6},
+		"1/%s/%s" % [t[2], second]: {"score": 800, "level": 4},
+	}
 
 
 ## 删掉用户数据目录里名字以 prefix 开头的文件（测试留下的临时文件）

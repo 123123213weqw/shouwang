@@ -52,6 +52,7 @@ var hud: Label                     # 战况那一行：场景里连击区右边�
 var time_left := 0.0               # 还剩几秒。不靠时间分胜负的玩法一直是 0
 var over := false                  # 这一局分出胜负了
 var won := false
+var _result := ""                  # 分出胜负时给结算面板的那两行（见 finish）；result_text 把它交给 main.end_game
 var auto := false                  # 演示用：主角也交给机器人打（自动测试、录预览视频）
 
 static func create(id: String) -> VersusBase:
@@ -94,6 +95,7 @@ func tune_deal(_opt: Dictionary) -> void:
 func restart_match() -> void:
 	over = false
 	won = false
+	_result = ""
 	hud.visible = true
 	main.leader_board_container_control.visible = true
 
@@ -124,7 +126,7 @@ func next_board() -> bool:
 	return false
 
 func result_text() -> String:
-	return ""
+	return _result
 
 func refresh_hud() -> void:
 	pass
@@ -195,13 +197,16 @@ func other_face() -> CharacterResource:
 	var i := list.find(Game.selected_character)
 	return list[(i + 1) % list.size()] if i >= 0 else list[0]
 
-## 分出胜负：亮出结算面板，标题换成这一局的说法
+## 分出胜负：亮出结算面板，标题换成这一局的说法。
+## text 是两行——谁赢了（"你赢了"），和一句战况（"3 比 1"）：面板把它拆开放，第一行当标题、第二行放到标题底下的小字条上
+## （见 main._set_over_title）。面板已经出来了的时侯（比如步数先用完了）只换标题
 func finish(win: bool, text: String) -> void:
 	if over: return
 	over = true
 	won = win
+	_result = text
 	if not main.final_score_control.visible: main.end_game()
-	main.final_score_control.game_over.text = text
+	else: main.show_versus_over(text)
 	hud.visible = false                                  # 结算面板的标题就写在这儿，别叠着
 	main.leader_board_container_control.visible = false    # 对战不记本机成绩，排行榜不亮出来
 

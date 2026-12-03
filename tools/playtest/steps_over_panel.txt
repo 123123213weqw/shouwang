@@ -1,0 +1,72 @@
+# 没过的结算面板是一张居中的卡片，从上到下：标题 / 难度加减器和小字 / 头像、分数和纪录 / 底栏一排按钮。
+# 几种样子各拍一张、量一遍版面（debug_over_layout：东西都在卡片里、不互相压）、对一遍该有的东西（debug_settle_check）。
+# 样子用 debug_settle 摆出来，不用真打到那一步——所以这儿不调 debug_difficulty_check：它看的是"这一关载入时有没有风"，
+# 摆样子是直接换档、没有重新载入关卡，对不上；那一条归 steps_difficulty.txt（真在面板上点箭头换难度）。
+# 巡夜的四种、守到天明在一局巡夜里摆；对战的三种另开一局夺岸。掌机的比例（1152×720）和 16:9（1280×720）各跑一遍，见 agent.sh 的 all
+# SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh <标签> drive tools/playtest/steps_over_panel.txt over
+sleep 2
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 5
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+click_btn TutorialCloseButton
+# 1 巡夜没过、能有限次重来的档（困难）：底栏有"再守这一关"，小字条上是加减器和"还剩 2 次"；右栏列巡夜分数最高的四条
+call pad_adapter.gd debug_settle 1
+sleep 5
+ui
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 1
+snap 01_hard
+# 结算面板上点 ›：困难 → 非常困难，面板刷新："再守这一关"收起来，小字条上只剩加减器
+click_btn DiffUp
+sleep 1
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 2
+snap 02_extreme
+# 8 一条成绩都没有：右栏写着"还没有纪录"
+call pad_adapter.gd debug_settle 8
+sleep 5
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 8
+snap 03_no_records
+# 3 长夜：标题"长夜未尽"，小字"守到了第 6 更"；右栏先列长夜的
+call pad_adapter.gd debug_settle 3
+sleep 5
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 3
+snap 04_endless
+# 7 守到天明：标题两边各一颗星，没有小字条
+call pad_adapter.gd debug_settle 7
+sleep 5
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 7
+snap 05_completed
+# 面板上的"主菜单"回标题页（顶上的"返回"在面板出来的时候是藏着的）
+click_btn MainMenu
+sleep 4
+scene
+# 对战：另开一局夺岸。不记成绩，没有右栏——头像和分数在整张卡片上居中；标题后的那句战况挪到小字条上
+call pad_adapter.gd debug_versus 3
+sleep 12
+click_btn TutorialCloseButton
+call pad_adapter.gd debug_settle 4
+sleep 3
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 4
+call pad_adapter.gd debug_versus_check
+snap 06_versus_territory
+click_btn RestartButton
+sleep 10
+call pad_adapter.gd debug_settle 5
+sleep 3
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 5
+snap 07_versus_lost
+click_btn RestartButton
+sleep 10
+call pad_adapter.gd debug_settle 6
+sleep 3
+call pad_adapter.gd debug_over_layout
+call pad_adapter.gd debug_settle_check 6
+snap 08_versus_duel

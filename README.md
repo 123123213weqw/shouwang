@@ -163,7 +163,7 @@
 
 - **标题页**：「难度 · 中等」按钮，点开是选择页，每一档多了什么规矩都写在上面。
 - **玩到一半**：暂停菜单（Esc）第二行「难度 ‹ 中等 ›」，点一下箭头换一档。这一关马上按新难度从头来，前面几关的进度不丢。
-- **没过的时侯**：结算面板上有一行「‹ 困难 ›」。点 ‹ 调低一档，马上重来这一关；点 › 调高一档。
+- **没过的时侯**：结算面板是一张居中的卡片（同标题页「难度」「对战」那两张的样式），标题底下有一行「难度 ‹ 困难 ›」。点 ‹ 调低一档，马上重来这一关；点 › 调高一档。
 
 半路调过难度的那一局，成绩记在用过的最低一档名下。
 
@@ -708,6 +708,7 @@ V100 上量出来的（不录片子）：盖住 0.49 秒、最长一帧 9.9 毫�
 | `scenes/hud.tscn`、`scripts/uis/hud.gd` | 关卡里那一层界面：顶栏（弯箭头、关卡名、分数、规矩那一行）、连击区、技能槽，和盖在上面的结算、暂停菜单、解锁卡片。**界面怎么摆只在这个场景里**（容器 + 边距），代码里没有画面坐标；`main.gd` 只跟 `hud` 这一个对象打交道 |
 | `scripts/uis/rule_hud.gd`、`assets/sprites/ui/rules/` | 右上角那一行规矩：更鼓、旗子（风向）、蜡烛（夜巡）；加减器的箭头。它是个 `HBoxContainer`，三块各自定多大，排在哪儿由 `hud.tscn` 定 |
 | `scripts/uis/difficulty_stepper.gd` | 难度加减器「难度 ‹ 中等 ›」：暂停菜单里一行、没过的结算面板上一行 |
+| `scripts/final_score_control.gd` | 一局打完的结算面板：没过、守到天明、对战的输赢，都在一张居中的卡片上（标题 / 难度加减器和小字 / 头像、分数和纪录 / 底栏一排按钮）。卡片在代码里搭，`hud.tscn` 里存的是字、头像、按钮这些零件 |
 | `scripts/uis/opening.gd`、`shaders/opening_*.gdshader` | 开场动画 |
 | `scripts/uis/lobby_river.gd`、`river_lamps.gd`、`shaders/lobby_*.gdshader` | 标题页的背景：那条河和河上的灯 |
 | `scripts/uis/lab/`、`scripts/autoload/ui_lab.gd`、`shaders/ui_lab/` | 标题页（一张长卷）和另外两版没采用的试验稿（提灯、跳格子），开关、认设备、换页的遮罩 |
@@ -836,7 +837,7 @@ SW_HOST=V100_222_TS tools/playtest/agent.sh a7 all                 # 以后和�
 | `a7 stage <1\|2\|3> [秒数] [每秒几张]` | 录一段游戏里的背景：进游戏、在棋盘上跳几下，帧取回到 `builds/stage/<布局>/` |
 | `a7 versus <1..5> [秒数] [每秒几张]` | 录一局对战（1 抢灯、2 追影、3 夺岸、4 轮战、5 对弈），主角交给机器人打，帧取回到 `builds/versus/<编号>/` |
 | `a7 puzzles`、`a7 pbots`、`a7 recordpuzzle` | 谜题关的三道检查和录像，见上面「谜题关」 |
-| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
+| `a7 all` | 一轮完整回归（它不同步工程，先 `sync`）：`import` → `boards` → 两种过关流程 → `aspect` → `mechanics` → `auto campaign 1` → 标题页（长卷） → 四档的规矩自检 → 四档的右上角那一行 → 换难度 → 结算面板（掌机的比例、16:9 各一遍） → 存档隔离 → 河灯的层级 → 对战入口 → 五种对战 → 对战重来 → 技能选目标 → 钓叟收灯 → 关卡里的返回 → 技能只在游戏里放 → 换关的过渡（每一种）→ 走不动了 → 关卡的规矩 → 谜题把关 → 谜题关的道具（真游戏）→ 不动脑必输（真游戏）→ 试玩入口，哪一步没过就停在那一步 |
 | `a7 export`、`a7 fetch` | 导出 Linux 可执行文件（日志里有报错就不出包）；取回到 `builds/linux/shouwang.x86_64` |
 | `a7 smoke <步骤文件>` | 试跑导出来的可执行文件。`steps_export.txt` 是导出包自检：四档难度、道具、旗子和蜡烛这些按路径读的资源在包里都读得到 |
 | `a7 clean` | 删掉服务器上这个标签的目录 |
@@ -860,6 +861,8 @@ Hud（铺满，scenes/hud.tscn）
 ├── BottomBar  MarginContainer → Center：ActiveControl（技能槽）
 └── Overlays   铺满：FinalScoreControl（结算）、Menu（暂停菜单）、UnlockControlContainer（解锁卡片）
 ```
+
+结算面板是例外，它不在 `hud.tscn` 里摆：开场时 `final_score_control.gd` 把场景里的字、头像、按钮挪进一张卡片的容器里（卡片在代码里搭，同 `versus_picker.gd`）。面板出来的时侯上面三条整条收起来。
 
 往这一层临时加东西用 `hud.add_overlay(控件)`（放进 Overlays，盖在棋盘上面）；对战的战况那一行用 `hud.show_status_line(字号, 颜色)`，它已经在连击区右边。
 
@@ -908,6 +911,30 @@ tools/playtest/agent.sh a7 practice            # 等于 SW_START_LEVEL=13 tools/
 ```bash
 tools/playtest/agent.sh a7 drive tools/playtest/steps_difficulty.txt diff
 SW_RES=1280x720 tools/playtest/agent.sh a7 drive tools/playtest/steps_difficulty.txt diff_1280
+```
+
+一局打完的结算面板（`scripts/final_score_control.gd`）是一张居中的卡片，和标题页「难度」「对战」那两张同一个搭法，从上到下四条：
+
+```
+                     灯火暗了                标题。守到天明的时侯字的两边各一颗星
+   难度 ‹ 中等 ›      再守这一关还剩 2 次      小字条：加减器，旁边一句小字（长夜是"守到了第 6 更"，对战是输赢后面那句"3 比 1"）
+ ┌────────────────┬────────────────────────┐
+ │     [头像]      │ 纪录                    │
+ │      分数       │ 巡夜 · 简单   第 30 关  5200 │   正文：左栏头像和这一局的分数，一道竖线，右栏本机最好的成绩
+ │      3529      │ …                      │
+ └────────────────┴────────────────────────┘
+   再守这一关     重来      角色      主菜单      底栏
+```
+
+- 对战的局不记成绩，没有右栏：头像和分数在整张卡片上居中。面板出来的时侯顶栏、连击区、技能槽整条收起来（`hud.gd`），四角不再露着分数、技能槽。
+- 两行的标题（对战每种玩法的说法、长夜的「守到了第 N 更」）拆开放：第一行是标题，第二行到小字条上。以前两行都是 64 号字，「同时亮着 7 盏灯，占了七成」这一行比卡片还宽。
+- 右栏的纪录最多四条，先列这一局所在的模式、分数高的在前，这一局自己的那一条一定在；刚打的这一条染成烛火的颜色。标题页「纪录」页还是全列、32 号字、带名次，那边的刚打的这一条照旧轮着变色闪。
+- 通关以后的「守到天明」没有「再守这一关」（以前这个按钮在这一屏上没收起来）。
+
+几种样子各拍一张、量一遍版面（`final_score_control.gd debug_layout`：都在卡片里、不互相压），再对一遍该有的东西（`debug_settle_check`）。样子是 `debug_settle` 摆出来的，不用真打到那一步；16:9 带上 `SW_RES=1280x720`：
+
+```bash
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_over_panel.txt over
 ```
 
 标题页那条河上的灯要画在界面底下。河灯为了分远近各自带着 `z_index`，而 `z_index` 是整个画面层里一起排的，所以整条河在 `lobby_river.gd` 里压到了界面下面；否则灯会漂到难度页、设置页的上头，把字盖住。下面这条在河上凑满 14 盏灯的时候开着难度页、设置页各量一遍（每盏灯的 `z_index` 都比界面的小）：
