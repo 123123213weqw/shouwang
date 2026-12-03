@@ -2368,6 +2368,20 @@ func debug_hud_check() -> String:
 	if problems.is_empty(): return "RESULT 右上角那一行：没压着别的"
 	return "RESULT 右上角那一行：没过，%s" % "；".join(problems)
 
+## 画面正下方那个技能按钮（方框、技能图标、水车开了时侯的叉）多大。expect 写 "宽,高"，比它小就报没过。
+## 关卡里那一层抽成 scenes/hud.tscn 的那一回（2026-11-30）它被放进容器里、又没给最小尺寸，缩成了充能点那么大的一点，
+## 方框和图标跟着没了；充能点和「空格」是圆点和文字还看得见，所以三天没人发现
+func debug_skill_button_check(expect = "94,94") -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var want := str(expect).split(",")
+	var w := float(want[0]) if want.size() > 0 else 94.0
+	var h := float(want[1]) if want.size() > 1 else 94.0
+	var r: Rect2 = main.active_control.get_global_rect()
+	if r.size.x < w or r.size.y < h:
+		return "RESULT 技能按钮：没过，只有 %.0f×%.0f（该不小于 %.0f×%.0f）" % [r.size.x, r.size.y, w, h]
+	return "RESULT 技能按钮：通过（%.0f×%.0f）" % [r.size.x, r.size.y]
+
 ## 排查用：往 (x, y) 那一格放一盏手里的灯（格子坐标，debug_deal 画出来的那张字符画用的是同一套坐标）
 func debug_place(x: int, y: int) -> String:
 	var main := get_node_or_null("/root/Main")
