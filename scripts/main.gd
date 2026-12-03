@@ -360,11 +360,7 @@ func next_level():
 	if current_level_index + 1 >= levels.size():
 		if not practice: Game.complete_run(Game.selected_character)
 		end_game()
-		final_score_control.game_over.set_visible(false)
-		final_score_control.completed.set_visible(true)
-		# 通关了：没有"再守"、也不用换难度
-		over_note.visible = false
-		over_stepper.visible = false
+		_show_completed()
 		combo = 10
 		for tile in grid.tiles.values():
 			tile.bump_strength = 10.0
@@ -402,16 +398,24 @@ func retry_level() -> void:
 	reset_upgrades()
 	load_character(Game.selected_character)
 
-## 结算面板上最上面加一个"再守这一关"（巡夜、而且这一档允许重来的时侯才露面）。
-## 按钮上只写这五个字：左下这一栏只有三百来像素宽，再长就压到右边的纪录列表上（困难档写过"（还剩 3 次）"，就压上了）。
-## 还剩几次写在标题下面那行小字里（见 _over_note_text）
+## 打完最后一关：结算面板换成"守到天明"的样子（标题两边带星）。通关了：没有"再守这一关"，也不用换难度。
+## "再守这一关"以前在这一屏上没收起来（都通关了还能"再守"，2026-12-03 收掉）
+func _show_completed() -> void:
+	final_score_control.game_over.set_visible(false)
+	final_score_control.completed.set_visible(true)
+	over_note.visible = false
+	over_stepper.visible = false
+	var retry: Node = final_score_control.buttons_container.get_node_or_null("RetryLevelButton")
+	if retry: retry.visible = false
+
+## 结算面板的底栏最左边加一个"再守这一关"（巡夜、而且这一档允许重来的时侯才露面）。
+## 它占固定的一块宽（五个字），别的按钮平分剩下的。还剩几次写在标题底下的小字条上（见 _over_note_text）
 func _add_retry_button() -> void:
 	var retry: Button = BUTTON.instantiate()
 	retry.name = "RetryLevelButton"
 	retry.text = "再守这一关"
 	retry.pressed.connect(retry_level)
-	final_score_control.buttons_container.add_child(retry)
-	final_score_control.buttons_container.move_child(retry, 0)
+	final_score_control.add_footer_button(retry, 0, FinalScoreControl.RETRY_W)
 	retry.visible = false
 
 ## 暂停菜单里"继续"底下加一行"难度 ‹ 中等 ›"：玩到一半想换难度，在这儿点一下就行，不用退回标题页
@@ -432,34 +436,27 @@ func _add_pause_stepper() -> void:
 		_pending_note = ""
 	)
 
-## 没过的结算面板上：加减器一行（排在"再守这一关"后面），标题下面一行小字
+## 没过的结算面板上：标题底下的小字条里放难度的加减器"难度 ‹ 中等 ›"，旁边一句小字（还剩几次）
 func _add_over_panel_bits() -> void:
-	# 左下这一栏只有三百来像素宽、右边紧挨着纪录列表：字小一号，"难度"两个字再小一号，箭头窄一点，都挤在一行里
-	over_stepper = DifficultyStepper.new(40, true, false, 28, 46, 10)
+	# 字比暂停菜单里那个小一号：这一行是说明，不跟底栏的按钮、标题抢
+	over_stepper = DifficultyStepper.new(34, true, true, 28, 46, 10)
 	over_stepper.name = "OverDifficulty"
-	final_score_control.buttons_container.add_child(over_stepper)
-	final_score_control.buttons_container.move_child(over_stepper, 1)
+	final_score_control.sub_row.add_child(over_stepper)
 	over_stepper.stepped.connect(_on_over_stepped)
 
 	over_note = Label.new()
 	over_note.name = "OverNote"
-	# 标题（"灯火暗了"）占 y 33..126，小字紧挨在它下面，横着居中
-	over_note.anchor_left = 0.5
-	over_note.anchor_right = 0.5
-	over_note.offset_left = -420.0
-	over_note.offset_right = 420.0
-	over_note.offset_top = 126.0
-	over_note.offset_bottom = 166.0
 	var settings := LabelSettings.new()
-	settings.font = character_moves_font() if character_moves_font() != null else Tutorial.FONT
+	settings.font = Tutorial.FONT
 	settings.font_size = 28
-	settings.font_color = Color(0.94, 0.96, 0.92)
+	settings.font_color = Tutorial.INK
 	over_note.label_settings = settings
 	over_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	over_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	over_note.size_flags_vertical = Control.SIZE_FILL      # 加减器那一行比这句话高：撑到一样高，字才对着它的中线
 	over_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	over_note.visible = false
-	final_score_control.add_child(over_note)
+	final_score_control.set_note(over_note)
 
 
 func _process(delta: float) -> void:
@@ -1913,47 +1910,58 @@ func end_game():
 		run_key = Game.record_run(Game.selected_character, score, current_level_index + 1, run_ruleset)
 
 	final_score_control.set_visible(true)
-	# 结算的标题（灯火熄了 / 守到天明）和左上角的关卡标签在同一个位置，叠在一起看不清：出结算的时候把关卡标签藏起来
+	# 结算的标题（"灯火暗了 / 守到天明"）和左上角的关卡标签在同一个位置，叠在一起看不清：出结算的时候把关卡标签藏起来
+	# （顶栏、连击区、技能槽整条收起来，见 hud.gd）
 	level_label.visible = false
 	final_score_control.game_over.set_visible(true)
 	final_score_control.completed.set_visible(false)
-	if is_endless(): final_score_control.game_over.text = str("长夜未尽
-守到了第 ", current_level_index + 1, " 更")
-	# 是更鼓、追影没守住的，标题上写原因
-	else: final_score_control.game_over.text = fail_title if fail_title != "" else "灯火暗了"
-	_fill_game_over()
 	if versus != null:
-		# 对战的局：标题换成它的输赢，也不放难度那一行小字和加减器（下面的"再守这一关"也不放）
-		final_score_control.game_over.text = versus.result_text()
-		over_note.visible = false
+		# 对战的局：标题是它的输赢，输赢后面那句（"3 比 1"这样的）挪到小字条上；不放难度加减器（下面的"再守这一关"也不放）
 		over_stepper.visible = false
+		_set_over_title(versus.result_text())
+	else:
+		over_stepper.visible = true
+		# 是更鼓、追影没守住的，标题上写原因
+		_set_over_title("长夜未尽" if is_endless() else (fail_title if fail_title != "" else "灯火暗了"))
+		_fill_game_over()
 	final_score_control.animate()
 
-	# 巡夜里、方案允许的时侯：这一关可以原地再来
 	var retry: Node = final_score_control.buttons_container.get_node_or_null("RetryLevelButton")
 	if retry: retry.visible = versus == null and not is_endless() and ruleset != null and ruleset.retry_level
-	leader_board_container_control.update()
-	leader_board_container_control.set_current(run_key)
+	leader_board_container_control.update(run_key)
 
-## 结算面板上跟着难度走的东西："再守这一关"在不在、标题下面那行小字、加减器。
+## 结算面板上跟着难度走的东西："再守这一关"在不在、小字条上的那句话、加减器。
 ## 出结算的时侯填一遍；结算面板上换了难度（调高一档）再填一遍
 func _fill_game_over() -> void:
 	var retry: Node = final_score_control.buttons_container.get_node_or_null("RetryLevelButton")
 	if retry:
 		# 巡夜里、这一档允许、而且次数没用完：这一关可以原地再来
 		retry.visible = can_retry()
-	over_note.visible = true
 	over_note.text = _over_note_text()
+	over_note.visible = over_note.text != ""
 	over_stepper.visible = true
 	over_stepper.refresh()
 
-## 标题下面那行小字：现在的难度；重来次数有限的档，再说一句还剩几次
+## 小字条上的那句话（加减器的旁边）：长夜说守到了第几更；重来次数有限的档，说一句还剩几次；别的档没什么要说的，留空
 func _over_note_text() -> String:
+	if is_endless(): return "守到了第 %d 更" % (current_level_index + 1)
 	if ruleset == null: return ""
-	var text := "难度　%s" % ruleset.title
 	if can_retry() and ruleset.retry_max > 0:
-		text += "　　再守这一关还剩 %d 次" % (ruleset.retry_max - level_retries)
-	return text
+		return "再守这一关还剩 %d 次" % (ruleset.retry_max - level_retries)
+	return ""
+
+## 结算面板的标题和小字条上的那句话。text 是一两行：第一行是标题（"你赢了"），第二行（"3 比 1"这样的）
+## 放到标题底下的小字条上。以前两行都塞在标题里、都是 64 号字，长的一行（"同时亮着 7 盏灯，占了七成"）比卡片还宽
+func _set_over_title(text: String) -> void:
+	var lines := text.split("\n")
+	final_score_control.game_over.text = lines[0]
+	over_note.text = lines[1] if lines.size() > 1 else ""
+	over_note.visible = over_note.text != ""
+
+## 对战的局分出胜负、结算面板已经出来的时侯（比如步数先用完了）：只把标题换成它的输赢，面板不重新出
+func show_versus_over(text: String) -> void:
+	over_stepper.visible = false
+	_set_over_title(text)
 
 ## 换一档难度：delta 是 +1（高一档）或 -1（低一档）。记进存档（下一局也用它），右上角的旗子、蜡烛跟着换。
 ## 到头了（已经是最高或最低一档）就什么都不做，返回 false。这一关要不要从头来由调用的人决定
