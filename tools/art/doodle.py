@@ -20,6 +20,8 @@
 
 几条硬规矩（都是在游戏里实拍、再拿原版的 50 张图校准出来的）：
   1. 图形的画布大小必须和原版一模一样，图形落在原版图形的范围里（orig_box），位置和大小由它决定。
+     唯一的例外是六个技能图标：原版那六张大小不一，照着各自的框画出来，在游戏里从 34 到 54 屏幕像素不等。它们改成统一的大小，
+     范围另给（check 的 box 参数），画法和道理都写在 skill_icons.py 的开头。
   2. 细节的大小按"屏幕像素"算，不是按纹理像素：1152×720 的画面上，不到 1.5 个屏幕像素的洞或间距一定会被缩图抹掉
      （不合格）；不到 3 个屏幕像素的要看连拍；不相连的几块之间还要留着色器的抖动（最多是画布在屏幕上宽度的 1.2%，
      界面上的 2D 精灵是 3.1%）。所以每个元素都要先查它自己的 zoom（一个纹理像素 = 几个屏幕像素），再 check(path, rel, zoom=...)。
@@ -462,7 +464,7 @@ GAP_MIN, GAP_GOOD = 1.5, 3.0            # 不相连的几块之间：不到 1.5 
 WOBBLE = {"3d": 0.012, "2d": 0.031}     # 着色器的抖动：相邻两块最多错开画布在屏幕上宽度的多少（棋盘上的精灵 / 界面上的精灵）
 
 
-def check(path, rel, zoom=None, kind="3d", ref=None, name=None):
+def check(path, rel, zoom=None, kind="3d", ref=None, name=None, box=None, thin_max=None):
     """检查一张画好的图，返回 True 表示没有不合格的地方，并把量到的数都打印出来。
       path         新图的路径
       rel          新图在工程里的相对路径（也是默认的参照原版图）
@@ -471,6 +473,10 @@ def check(path, rel, zoom=None, kind="3d", ref=None, name=None):
       kind         "3d"（棋盘上的精灵，wobbly.gdshader）或者 "2d"（界面上的精灵，canvas_wobbly_shader.gdshader）
       ref          当参照的原版图的相对路径，新加的文件要指出来：default_body.png 是照着原版的 body.png 画的，
                    就写 ref="assets/sprites/characters/body.png"
+      box          这一套图自己定的图形范围 x, y, 宽, 高（画布像素）。给了就不拿原版的范围来卡大小和位置：
+                   画布里只有这一个图形、原版画得大小不一的一套（六个技能图标）用它统一大小，见 skill_icons.py
+      thin_max     细碎程度的上限再抬到至少这么多（0 到 1）。不给就只按原版的规矩：不能超过原版的一倍半。
+                   构图本来就是好几件小东西拼的（技能图标的乙版）用它抬一抬，见 skill_icons.py
     打印出来的 [不合格] 必须改掉；[要看一眼] 的地方要到游戏的连拍里确认它看得出来"""
     new = Image.open(path).convert("RGBA")
     osize, mo = orig_size(ref or rel), orig_measure(ref or rel)
@@ -483,9 +489,9 @@ def check(path, rel, zoom=None, kind="3d", ref=None, name=None):
     if mn["box"] is None:
         print("  [错误] %s：整张图都是透明的" % what)
         return False
-    nb, ob = mn["box"], mo["box"]
+    nb, ob = mn["box"], tuple(box) if box else mo["box"]
     print("  %s（画布 %dx%d%s）" % (what, new.width, new.height, "，zoom %s" % zoom if zoom is not None else ""))
-    print("    图形的范围：原版 %dx%d@(x%d,y%d)，新图 %dx%d@(x%d,y%d)" % (ob[2], ob[3], ob[0], ob[1], nb[2], nb[3], nb[0], nb[1]))
+    print("    图形的范围：%s %dx%d@(x%d,y%d)，新图 %dx%d@(x%d,y%d)" % ("定好的" if box else "原版", ob[2], ob[3], ob[0], ob[1], nb[2], nb[3], nb[0], nb[1]))
     # 新图的图形不能超出原版的范围太多（3 像素以内），也不该比原版小太多
     if nb[0] < ob[0] - 3 or nb[1] < ob[1] - 3 or nb[0] + nb[2] > ob[0] + ob[2] + 3 or nb[1] + nb[3] > ob[1] + ob[3] + 3:
         print("    [不合格] 图形超出了原版的范围（游戏里会压到别的东西上）"); ok = False
@@ -499,8 +505,9 @@ def check(path, rel, zoom=None, kind="3d", ref=None, name=None):
         print("    [不合格] 有不是纯白的不透明像素（最暗的通道是 %d）" % mn["tint"]); ok = False
     # 细碎程度和原版比
     print("    细碎程度（离边缘不到 4 像素的实心部分占多少）：原版 %.0f%%，新图 %.0f%%" % (100 * mo["thin"], 100 * mn["thin"]))
-    if mn["thin"] > max(mo["thin"] * 1.5, mo["thin"] + 0.10):
-        print("    [不合格] 新图比原版细碎得多：细的地方在游戏里会被抹掉或者抖散"); ok = False
+    limit = max(thin_max or 0.0, mo["thin"] * 1.5, mo["thin"] + 0.10)      # 几个数里取最宽松的
+    if mn["thin"] > limit:
+        print("    [不合格] 新图太细碎（超过 %.0f%%）：细的地方在游戏里会被抹掉或者抖散" % (100 * limit)); ok = False
     px = (lambda v: " ≈ %.1f 屏幕像素" % (v * zoom)) if zoom else (lambda v: "")
     # 手绘感：不能比原版对称得多
     print("    对称程度（0 = 左右完全一样）：原版 %.3f，新图 %.3f" % (mo["asym"], mn["asym"]))

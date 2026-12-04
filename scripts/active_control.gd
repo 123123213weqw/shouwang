@@ -19,8 +19,14 @@ func update():
 	border.material.set("shader_parameter/displacement_power", 2.0 if is_charged else 0.5)
 	active_effect_sprite.material.set("shader_parameter/displacement_power", 2.0 if is_charged else 0.5)
 	space_label.modulate = main.colors.current_color
+	# 按键提示跟着设备换：接着手柄的时侯技能是手柄的 A（README「操作」那张表），没接手柄才是空格
+	var pad := get_node_or_null("/root/PadAdapter")
+	space_label.text = "[A]" if pad != null and pad.has_pad() else "[空格]"
 	charges_control.set_visible(not is_charged)
 	space_label.set_visible(is_charged)
 	
 func _process(_delta):
-	if main.end_portal_instance: cross_sprite.set_visible(main.end_portal_instance.is_active and not is_charged)
+	# 终点的门开了、技能还没充满：按钮上画一个大叉。图标画大了以后和叉叠在一起发花，画叉的时侯把图标藏起来，只留叉和格数
+	var crossed: bool = main.end_portal_instance != null and main.end_portal_instance.is_active and not is_charged
+	cross_sprite.set_visible(crossed)
+	active_effect_sprite.visible = not crossed

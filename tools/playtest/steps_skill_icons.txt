@@ -1,0 +1,143 @@
+# 六个角色的技能按钮，两版技能图标（tools/art/skill_icons.py）：游戏里平时用的那一版在角色资源指的那张图上（截图名里是 now），
+# 另一版在 assets/sprites/ui/actions/<a 或 b>/ 里，用调试口临时换上去看（截图名里是 other）。
+# 每个角色每个版本：充满时连拍 10 张（着色器抖动的 10 个相位），没充满时一张。
+# 末了看两种和图标有关系的界面状态：底下的按键提示跟着设备换；终点的门开了、技能放掉了以后按钮上画叉（画叉的时侯图标藏着）。
+#   SW_OPENING=off SW_BOOT_WAIT=2 SW_OWN_SAVE=1 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_icons.txt icons
+call pad_adapter.gd debug_unlock_all
+click_btn PlayButton
+sleep 5
+call pad_adapter.gd debug_pick_character 0
+sleep 12
+# 画面正下方那个技能按钮得是 94×94；底下的按键提示跟着设备换（没接手柄是 [空格]，按接着手柄算的时侯是 [A]）
+call pad_adapter.gd debug_skill_button_check
+# 按键提示只在充满的时侯露出来，先充满
+call pad_adapter.gd debug_charge 9
+sleep 1
+call pad_adapter.gd debug_skill_label_check -1
+snap label_desktop
+call pad_adapter.gd debug_skill_label_check 1
+snap label_pad
+call pad_adapter.gd debug_skill_label_check 0
+rects
+call pad_adapter.gd debug_play_character 0
+sleep 2
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst now0_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap now0_off
+call pad_adapter.gd debug_icon_set other
+sleep 1
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst other0_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap other0_off
+call pad_adapter.gd debug_play_character 1
+sleep 2
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst now1_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap now1_off
+call pad_adapter.gd debug_icon_set other
+sleep 1
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst other1_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap other1_off
+call pad_adapter.gd debug_play_character 2
+sleep 2
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst now2_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap now2_off
+call pad_adapter.gd debug_icon_set other
+sleep 1
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst other2_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap other2_off
+call pad_adapter.gd debug_play_character 3
+sleep 2
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst now3_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap now3_off
+call pad_adapter.gd debug_icon_set other
+sleep 1
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst other3_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap other3_off
+call pad_adapter.gd debug_play_character 4
+sleep 2
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst now4_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap now4_off
+call pad_adapter.gd debug_icon_set other
+sleep 1
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst other4_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap other4_off
+call pad_adapter.gd debug_play_character 5
+sleep 2
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst now5_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap now5_off
+call pad_adapter.gd debug_icon_set other
+sleep 1
+call pad_adapter.gd debug_charge 9
+sleep 1
+burst other5_on
+call pad_adapter.gd debug_charge 0
+sleep 1
+snap other5_off
+# 终点的门开了（第 1 关收满五盏灯）、技能也满了：放掉技能（守夜人：空格进选目标，空格、空格放两盏），按钮上画叉（平时那一版、另一版各拍一张）
+call pad_adapter.gd debug_play_character 0
+sleep 2
+call pad_adapter.gd debug_next_fish
+sleep 3
+call pad_adapter.gd debug_next_fish
+sleep 3
+call pad_adapter.gd debug_next_fish
+sleep 3
+call pad_adapter.gd debug_next_fish
+sleep 3
+call pad_adapter.gd debug_next_fish
+sleep 3
+call pad_adapter.gd debug_state
+key Space
+sleep 1
+key Space
+sleep 1
+key Space
+sleep 1
+sleep 2
+call pad_adapter.gd debug_state
+snap cross_now
+call pad_adapter.gd debug_icon_set other
+sleep 1
+snap cross_other

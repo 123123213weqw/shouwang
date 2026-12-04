@@ -744,6 +744,25 @@ func debug_play_character(index: int) -> String:
 		main.character.get_node("SpriteContainer/BodySprite").material_override.set("shader_parameter/texture_albedo", load("res://assets/sprites/characters/body.png"))
 	return "now showing %s" % list[index].character_name
 
+#   call pad_adapter.gd debug_icon_set other  把技能按钮上的图标临时换成另一版，看它在这个按钮里长什么样。
+#                                             写 a 是甲「器物」，b 是乙「示效」，other 是平时不用的那一版。游戏里平时用的那一版在角色资源
+#                                             指着的原图上，另一版在 assets/sprites/ui/actions/<a 或 b>/ 里，哪一版平时用由
+#                                             tools/art/skill_icons.py 决定；换角色（debug_play_character）以后图标换回平时那一版，要再调一回
+func debug_icon_set(version: String) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	var res_path: String = Game.selected_character.active_effect_sprite.resource_path
+	var versions: Array = ["a", "b"] if version == "other" else [version]
+	for v in versions:
+		var path := "%s/%s/%s" % [res_path.get_base_dir(), v, res_path.get_file()]
+		if not ResourceLoader.exists(path): continue
+		var tex: Texture2D = load(path)
+		# 图是着色器画出来的（texture_albedo），TextureRect 自己那张只管占多大地方
+		main.active_control.active_effect_sprite.texture = tex
+		main.active_control.active_effect_sprite.material.set("shader_parameter/texture_albedo", tex)
+		return path
+	return "没有 %s 那一版（%s）" % [version, res_path.get_base_dir()]
+
 #   call pad_adapter.gd debug_charge_full    把技能充能充满：HUD 上的技能图标变成亮色，抖动也更大（充能后 displacement_power 从 0.5 变成 2.0）
 #   call pad_adapter.gd debug_charge_empty   把充能放空
 func debug_charge(amount: int) -> String:
@@ -2634,6 +2653,18 @@ func debug_skill_button_check(expect = "94,94") -> String:
 	if r.size.x < w or r.size.y < h:
 		return "RESULT 技能按钮：没过，只有 %.0f×%.0f（该不小于 %.0f×%.0f）" % [r.size.x, r.size.y, w, h]
 	return "RESULT 技能按钮：通过（%.0f×%.0f）" % [r.size.x, r.size.y]
+
+## 技能按钮底下那行按键提示跟着设备换没有：接着手柄（调试遥控让按接着算也一样）是 [A]，没接是 [空格]。给 drive 的步骤文件用，结论给 RESULT
+func debug_skill_label_check(pad: int) -> String:
+	var main := get_node_or_null("/root/Main")
+	if main == null: return "not in game"
+	if pad >= 0: debug_pad_cursor(pad)
+	main.active_control.update()
+	var want := "[A]" if has_pad() else "[空格]"
+	var got: String = main.active_control.space_label.text
+	if got != want:
+		return "RESULT 技能按键提示：没过，写着 %s（该是 %s）" % [got, want]
+	return "RESULT 技能按键提示：通过（%s）" % got
 
 ## 排查用：往 (x, y) 那一格放一盏手里的灯（格子坐标，debug_deal 画出来的那张字符画用的是同一套坐标）
 func debug_place(x: int, y: int) -> String:

@@ -656,6 +656,7 @@ SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/st
                                                                                              # 顺便查对战的局没套标题页上选的难度
 tools/playtest/agent.sh a7 drive tools/playtest/steps_restart.txt restart            # 对战里按"重来"：重开一局新的
 tools/playtest/agent.sh a7 drive tools/playtest/steps_aim.txt aim                    # 要在棋盘上选目标的技能（守夜人点灯；钓叟收灯是 steps_aim2.txt）
+SW_OPENING=off SW_BOOT_WAIT=2 tools/playtest/agent.sh a7 drive tools/playtest/steps_skill_icons.txt icons   # 技能按钮：六个角色、两版图标（充满时连拍 10 个相位），按键提示跟着设备换，画叉的时侯图标藏着
 ```
 
 对战用自己的数（`resources/versus/`），不套标题页上选的难度：对战的局里步数的加减、风向、夜巡、手里的灯都不算数，暂停菜单和结算面板上也不放难度的加减器。`all` 里跑 `steps_versus_play.txt` 的那一步故意带着 `SW_RULESET=extreme`，查的就是这个。
@@ -1026,6 +1027,13 @@ python3 tools/art/review.py check . assets/sprites/ui/lock.png --zoom=0.32   # �
 只需要 Python、Pillow 和 numpy，不跑 Godot。每张图的画布大小、图形范围、对称程度这些数，量好了存在 `tools/art/originals.json` 里，脚本靠它们让重画的图摆在原来的位置、大小相称。画法的几条规矩写在 `tools/art/doodle.py` 的开头，动手前先读一遍。
 
 自检只查得出静态的问题。细节够不够清楚，要进游戏连拍着色器抖动的 10 个相位来看，用下面 `agent.sh` 的 `drive` 命令。
+
+技能图标画好了两版，都在 `tools/art/skill_icons.py` 里（六个图标各自的脚本只是入口）：
+
+- **甲「器物」**：技能用的那样东西，画大、画实——一朵挖着火心的火苗浮在莲叶上的河灯，带浮子和钩的钓竿，乌篷船，旋网，货担，交叉着两根鼓槌的更鼓。
+- **乙「示效」**：东西缩小一点，添上技能的效果——两盏点着的河灯，钓线吊着一盏灯，网底下拢着两盏灯，担子上蹦出一颗星，三道鼓点，船底带着两道水。
+
+原来那六张在按钮里只占 34 到 54 个屏幕像素，两版都改成撑满按钮的框（64 个上下）。游戏里用的是哪一版由文件开头的 `ACTIVE` 定（现在用的是乙）：那一版写在角色资源指着的原图上（`assets/sprites/ui/actions/<名字>.png`），另一版在 `actions/<a 或 b>/` 里。换一版：改 `ACTIVE`，跑 `python3 tools/art/skill_icons.py`（十二张都重写、自检），把换下来的那一个目录（`actions/a/` 或 `actions/b/`）删掉，再在服务器上 `import` 一遍——新目录里六个 `.import` 是导入时生成的，会取回来。只想先比一比：`python3 tools/art/skill_icons.py builds/icons/p` 出两张对比图（放大的、游戏里那么大的）。
 
 ## 在服务器上测试和导出
 
