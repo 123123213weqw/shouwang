@@ -6,16 +6,32 @@
 
 ![棋盘](docs/screenshots/board.jpg)
 
-## Dora SSR 源码评审
+## 用 Dora SSR 启动《守望》
 
-本版同步自项目主线 [`71e230a`](https://github.com/123123213weqw/shouwang/commit/71e230aa4aad2a2b59722e0121fc12a6bff4d53b)，包含六位角色各 16 个专属谜题关。
+这是 2026 年 12 月 16 日的启动修复版，基于 [AtomGit 评审源码 `ce00cbf`](https://atomgit.com/2603_95242242/shouwang/commit/ce00cbf81971339333777d9755ed3666429798df)。保留原游戏脚本、场景、关卡及素材，更新 Dora 入口，随仓库附带从该提交导出的运行包。原评审记录保持不变。
 
-1. 使用含 Godot 运行时的 Dora SSR 1.10.2。Windows 可使用官方 OpenGL 构建。[Dora SSR 1.10.2](https://github.com/IppClub/Dora-SSR/releases/tag/v1.10.2)
-2. 将完整仓库导入 Dora 工作区，保留 [init.lua](init.lua)、[project.godot](project.godot) 和游戏资源的目录结构。[Dora 导入说明](https://dora-ssr.net/zh-Hans/docs/tutorial/import-project/)
-3. 首次运行前，用 Godot 4.7.2 打开工程并等素材导入完成，或用该版本编辑器在工程目录执行 `godot --headless --editor --import`。[Dora 的 Godot 工程准备说明](https://github.com/IppClub/Dora-SSR/blob/v1.10.2/Tools/Godot/PROJECTS.md)
-4. 在 Dora 中选中项目目录并运行。根目录 `init.lua` 通过 `Dora.GodotNode` 加载 Godot 4.7 主场景 [title.tscn](scenes/title.tscn)，并将画面适配到 Dora 窗口。
+1. Windows 10/11 x64 请用 [Dora SSR 1.10.2 的 Windows x64 OpenGL 版](https://github.com/IppClub/Dora-SSR/releases/tag/v1.10.2)，保留同目录的 Godot 运行库。首次试玩无需安装 Godot 编辑器。
+2. 在 Dora 的 Go 模式中选择「本地 → 新建 → 导入作品包」，选择本分支的项目 ZIP，再选「导入并试玩」。也可在 Web IDE 的 Git 面板克隆本仓库，分支填写 `dora/startup-fix-20261216`，在新的空目录中运行根目录 [init.lua](init.lua)。[导入与克隆说明](https://dora-ssr.net/zh-Hans/docs/tutorial/import-project/)
+3. 启动后会看到水乡长卷。按右方向键或向左拖动画面，翻到「去处」，点「巡夜」，选第一位同伴。关闭玩法卡片后即可点击发亮的格子跳跃。W / A / S / D 跳格，空格使用技能，Esc 打开菜单。结束时在 Dora 中停止运行。其他输入见[操作](#操作)。
 
-标题页是一张长卷。向右翻到「去处」，选「巡夜」和同伴即可开始。进关后可用鼠标点亮着的格子，或用 W / A / S / D 跳格。空格使用技能，Esc 打开暂停菜单。结束试玩时关闭 Dora 的运行会话。其他输入说明见下文的[操作](#操作)。
+### 首次启动与故障排查
+
+根目录 `init.lua` 通过 `Dora.GodotNode` 打开 [runtime/shouwang.pck](runtime/shouwang.pck)，其中包含 Godot 4.7 的贴图、音频、脚本类索引和资源映射。主场景为 [title.tscn](scenes/title.tscn)。完整工程可离线启动，无需先生成本地 `.godot` 缓存。
+
+- 如果提示缺少运行包，请检查解压后 `init.lua` 和 `runtime/` 是否位于同一级。若 Dora 打开的是旧副本，请换新目录导入。随附 PCK 的 SHA-256 为 `9c4531c1660c6d10ab3f3462362d53d05480e8e39c6a40efd1b2beb0ea206aa6`。
+- 如果提示缺少 Godot 运行时，请确认使用上述 OpenGL 发行包，并保留 `dora_godot.dll`。其他启动失败信息可在 Dora 日志中查找 `Shouwang`。
+- 复核原锁定提交时，请在原工程根目录用 Godot 4.7.2 执行 `godot --headless --editor --import`，等待完成后让 Dora 运行**这同一目录**中的原始 `init.lua`。重新克隆会丢失刚生成的导入缓存。
+
+### 从源码重建运行包
+
+修改 Godot 工程后需重新导出 PCK，Dora 才会加载改动。使用标准版 Godot 4.7.2，在本分支工程根目录依次执行以下命令。将 `godot` 换成编辑器程序的实际路径。
+
+```sh
+godot --headless --editor --import
+godot --headless --export-pack Linux runtime/shouwang.pck
+```
+
+`Linux` 是仓库内 [export_presets.cfg](export_presets.cfg) 的预设名。`--export-pack` 只导出游戏数据，由 Dora 提供运行库。若在原提交上重建，请先创建 `runtime` 目录。原始源码入口与 PCK 入口的使用方法见 [Dora 官方工程准备说明](https://github.com/IppClub/Dora-SSR/blob/v1.10.2/Tools/Godot/PROJECTS.md)。PCK 中代码和素材的授权范围同下。
 
 ## 开源许可
 
@@ -44,11 +60,11 @@
 | 站酷快乐体 | [The ZCOOL KuaiLe Project Authors](https://github.com/googlefonts/zcool-kuaile)。`assets/fonts/ZCOOLKuaiLe-Regular.ttf` 用于部分游戏界面。 | [SIL OFL 1.1](LICENSES/OFL-1.1-ZCOOL-KuaiLe.txt) |
 | Open Sans | [The Open Sans Project Authors](https://github.com/googlefonts/opensans)。随 Godot 引擎提供的默认字体。 | [SIL OFL 1.1](LICENSES/OFL-1.1-Open-Sans.txt) |
 
-已发布的演示录制于 `e1b51d9`，包含该版游戏音轨。[三分钟实机演示](https://www.bilibili.com/video/BV1UU1SzQE7Q/)
+[参赛演示视频](https://www.bilibili.com/video/BV1pakxzvEbC/) · [早期演示视频](https://www.bilibili.com/video/BV1UU1SzQE7Q/)（录制于 `e1b51d9`，包含该版游戏音轨）。
 
 ## AI 使用说明
 
-- OpenAI Codex 协助整理评审启动、操作和素材来源说明，依据工程文件及原始来源核对。
+- OpenAI Codex 协助整理评审启动、操作和素材来源说明，编写 Dora 启动修复并执行运行包导出和复测。
 - 演示视频使用 Qwen3-TTS 1.7B CustomVoice 的「十三 Vivian」预设音色生成 21 段普通话解说。合成后剪去多余静音、调整音量、逐句对齐字幕，再与实机音频混合。旁白用于演示视频。[Qwen3-TTS 模型说明](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice)
 
 ## 玩法
