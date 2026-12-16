@@ -6,6 +6,51 @@
 
 ![棋盘](docs/screenshots/board.jpg)
 
+## Dora SSR 源码评审
+
+本版同步自项目主线 [`71e230a`](https://github.com/123123213weqw/shouwang/commit/71e230aa4aad2a2b59722e0121fc12a6bff4d53b)，包含六位角色各 16 个专属谜题关。
+
+1. 使用含 Godot 运行时的 Dora SSR 1.10.2。Windows 可使用官方 OpenGL 构建。[Dora SSR 1.10.2](https://github.com/IppClub/Dora-SSR/releases/tag/v1.10.2)
+2. 将完整仓库导入 Dora 工作区，保留 [init.lua](init.lua)、[project.godot](project.godot) 和游戏资源的目录结构。[Dora 导入说明](https://dora-ssr.net/zh-Hans/docs/tutorial/import-project/)
+3. 首次运行前，用 Godot 4.7.2 打开工程并等素材导入完成，或用该版本编辑器在工程目录执行 `godot --headless --editor --import`。[Dora 的 Godot 工程准备说明](https://github.com/IppClub/Dora-SSR/blob/v1.10.2/Tools/Godot/PROJECTS.md)
+4. 在 Dora 中选中项目目录并运行。根目录 `init.lua` 通过 `Dora.GodotNode` 加载 Godot 4.7 主场景 [title.tscn](scenes/title.tscn)，并将画面适配到 Dora 窗口。
+
+标题页是一张长卷。向右翻到「去处」，选「巡夜」和同伴即可开始。进关后可用鼠标点亮着的格子，或用 W / A / S / D 跳格。空格使用技能，Esc 打开暂停菜单。结束试玩时关闭 Dora 的运行会话。其他输入说明见下文的[操作](#操作)。
+
+## 开源许可
+
+版权所有 © 2026 王越、张陈峰。
+
+| 内容 | 许可 | 适用范围 |
+| --- | --- | --- |
+| 项目代码 | [AGPL-3.0-only](LICENSE) | 团队有权授权的程序、脚本、着色器、场景和构建工具，包括 Dora 启动入口 `init.lua`。 |
+| 团队原创资产 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 团队有权授权的美术、模型、关卡设计、音乐编排、音效和项目宣传图等。文件范围与署名方式见[资产许可](LICENSE-ASSETS.md)。 |
+
+第三方组件和素材沿用各自的许可证，见下方声明。
+
+## 赛前使用的工程与素材
+
+本届开发中新增或重做了水乡夜巡主题、河灯关卡与道具、四档难度、随机棋盘、五种单人对战挑战，以及河面和换关效果。
+
+工程保留了赛前已有的部分代码、场景和棋盘模型，相关文件包括 `scripts/fixed_random.gd` 和 `assets/models/tile.glb`。当前版本的菜单点击、跳跃和传送音效由 `tools/audio/sfx.py` 生成。
+
+## 第三方素材
+
+| 内容 | 来源和用途 | 许可 |
+| --- | --- | --- |
+| 标题、关卡配乐和音效的实录采样 | [Versilian Studios 的 VCSL](https://github.com/sgossner/VCSL)、[Kenney](https://kenney.nl/) 和 [Freesound](https://freesound.org/)。`tools/audio/music.py` 和 `tools/audio/sfx.py` 使用采样生成配乐和音效。 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。逐项作者、来源与校验值见[采样清单](tools/audio/recorded_samples.json)。 |
+| Dora SSR 1.10.2 | [IppClub 与 Dora SSR 贡献者](https://github.com/IppClub/Dora-SSR)。外部运行依赖，通过 `Dora.GodotNode` 加载工程。 | [MIT](https://github.com/IppClub/Dora-SSR#license) |
+| Godot 4.7.2 | [Godot Engine contributors](https://github.com/godotengine/godot)。外部运行依赖，用于加载工程、渲染、输入和资源管理。 | [MIT](LICENSES/Godot-MIT.txt) · [引擎第三方声明](LICENSES/Godot-third-party.txt) |
+| 站酷快乐体 | [The ZCOOL KuaiLe Project Authors](https://github.com/googlefonts/zcool-kuaile)。`assets/fonts/ZCOOLKuaiLe-Regular.ttf` 用于部分游戏界面。 | [SIL OFL 1.1](LICENSES/OFL-1.1-ZCOOL-KuaiLe.txt) |
+| Open Sans | [The Open Sans Project Authors](https://github.com/googlefonts/opensans)。随 Godot 引擎提供的默认字体。 | [SIL OFL 1.1](LICENSES/OFL-1.1-Open-Sans.txt) |
+
+已发布的演示录制于 `e1b51d9`，包含该版游戏音轨。[三分钟实机演示](https://www.bilibili.com/video/BV1UU1SzQE7Q/)
+
+## AI 使用说明
+
+- OpenAI Codex 协助整理评审启动、操作和素材来源说明，依据工程文件及原始来源核对。
+- 演示视频使用 Qwen3-TTS 1.7B CustomVoice 的「十三 Vivian」预设音色生成 21 段普通话解说。合成后剪去多余静音、调整音量、逐句对齐字幕，再与实机音频混合。旁白用于演示视频。[Qwen3-TTS 模型说明](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice)
+
 ## 玩法
 
 每局在一张浮在水面的棋盘上进行，河灯开局就摆好。从起点出发，沿着灯一盏一盏地收。

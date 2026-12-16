@@ -106,6 +106,8 @@ func load_scene_progress(path):
 	return s_instance
 
 func _thread_load(path):
+	if OS.has_feature("web"):
+		return ResourceLoader.load(path)
 	ResourceLoader.load_threaded_request(path)
 	var tree = get_tree()
 	var progress = 0

@@ -39,7 +39,9 @@ func _ready() -> void:
 	_record_boot()
 	if OS.get_environment("SW_DEBUG_PORT") != "": port = int(OS.get_environment("SW_DEBUG_PORT"))
 	if OS.get_environment("SW_SNAP") != "": snap_path = OS.get_environment("SW_SNAP")
-	_srv.listen(port, "127.0.0.1")
+	# 本地调试遥控仅在原生平台启用。
+	if not OS.has_feature("web"):
+		_srv.listen(port, "127.0.0.1")
 	_make_cursor.call_deferred()
 
 func _make_cursor() -> void:
